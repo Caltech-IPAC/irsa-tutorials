@@ -98,6 +98,10 @@
   file: tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool_demo.md
   section: SPHEREx
   description: Discover, extract, and visualize sources from SPHEREx Spectral Images.
+- title: Spectrophotometry Tool
+  file: tutorials/spherex/spherex_spectrophotometry/spherex_spectrophotometry_tool.md
+  section: SPHEREx
+  description: Extract a SPHEREx spectrum for any sky position by running the Spectrophotometry Tool's forced photometry in Python.
 - title: Spitzer IRS Spectra
   file: tutorials/spitzer/plot_Spitzer_IRS_spectra.md
   section: Spitzer
