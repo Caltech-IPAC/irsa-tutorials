@@ -1,3 +1,5 @@
 # Both NEOWISE parquet notebooks work with large data that doesn't work within CircleCI or GHA resource limits
 tutorials/wise/neowise-source-table-lightcurves
 tutorials/wise/neowise-source-table-strategies
+# Saves about a million spectra (several GB) to local disk, beyond GHA resource limits
+tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra
