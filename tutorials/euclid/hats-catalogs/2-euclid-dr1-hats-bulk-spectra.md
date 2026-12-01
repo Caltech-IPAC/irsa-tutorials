@@ -86,6 +86,7 @@ This notebook also saves catalogs of spectra to local disk, up to [TODO] GB in t
 
 ```{code-cell} ipython3
 import io  # Read the lens catalog from Zenodo
+import logging
 import os  # Number of CPUs for the Dask workers
 import urllib.request  # Download the lens catalog from Zenodo
 import zipfile  # Read the lens catalog from Zenodo
@@ -97,7 +98,7 @@ import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from dask.distributed import Client  # Run LSDB queries in parallel
 from distributed.system import MEMORY_LIMIT  # Memory available to the Dask workers
-from IPython.display import HTML, display  # Clickable link to the Dask dashboard
+from IPython.display import HTML, display
 ```
 
 We use a color-blind friendly color cycle for all the plots in this notebook.
@@ -143,6 +144,10 @@ jupyter:
   source_hidden: true
 tags: [hide-cell]
 ---
+# Hide the harmless error that the Dask dashboard prints when it closes while open in a browser.
+logging.getLogger("tornado.application").setLevel(logging.CRITICAL)
+
+
 def join_on_object_id(left, right, suffix):
     """Join two catalogs on object_id, adding `suffix` to overlapping right-catalog columns."""
     return left.join(
@@ -310,9 +315,7 @@ For each join, LSDB prints a table of the columns it renamed because they are in
 ### 4.4 Count the Galaxies
 
 First we load only the sample itself, without the spectra, to compare it with the paper.
-This reads only small catalog columns, so it is much faster than loading the spectra.
-
-[TODO] Time this cell.
+This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 2 minutes on a Fornax server with 61 GiB of memory.
 
 ```{code-cell} ipython3
 %%time
@@ -384,7 +387,16 @@ wide_sample = one_row_per_object(join_on_object_id(wide_sample, wide_halpha, "_h
 wide_spectra = join_on_object_id(wide_sample, spectra_catalog, "_spectra")
 ```
 
-Instead of loading the spectra into memory, we save them to a local HATS catalog, which can be opened again later with `lsdb.open_catalog`.
+First we count the galaxies in the region, without their spectra, as in Section 4.4.
+This cell takes [TODO] minutes to run.
+
+```{code-cell} ipython3
+%%time
+wide_sample_table = load(wide_sample)
+print(f"{len(wide_sample_table):,} galaxies in the region")
+```
+
+Then, instead of loading the spectra into memory, we save them to a local HATS catalog, which can be opened again later with `lsdb.open_catalog`.
 This cell reads all the spectra of the sample, so it takes [TODO] minutes to run.
 
 ```{code-cell} ipython3
