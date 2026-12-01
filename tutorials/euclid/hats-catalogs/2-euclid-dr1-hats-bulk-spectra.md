@@ -96,6 +96,7 @@ import matplotlib.pyplot as plt  # Plot spectra
 import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from dask.distributed import Client  # Run LSDB queries in parallel
+from IPython.display import HTML, display  # Clickable link to the Dask dashboard
 ```
 
 We use a color-blind friendly color cycle for all the plots in this notebook.
@@ -130,7 +131,7 @@ The helper functions below do four things:
 
 - Join two catalogs on `object_id`. LSDB adds a suffix to the names of the columns that are in both catalogs (here, `object_id` and the position columns); we add it only to the second catalog's columns.
 - Keep one row per object.
-- Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on a few workers, with the memory of the machine shared between them.
+- Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on a few workers, with the memory of the machine shared between them. A link to the Dask dashboard, where you can follow the progress, is printed when the client starts.
 - Report the size of a saved catalog on disk.
 
 Click on the cell to expand it.
@@ -160,7 +161,11 @@ def one_row_per_object(catalog):
 def dask_client(catalog, max_workers=4):
     """A Dask client with a few workers, each with an equal share of the machine's memory."""
     n_workers = min(max_workers, os.cpu_count(), catalog.npartitions + 1)
-    return Client(n_workers=n_workers, threads_per_worker=2, memory_limit="auto")
+    client = Client(n_workers=n_workers, threads_per_worker=2, memory_limit="auto")
+    # On Fornax the link is relative to the Fornax address; as an HTML link, the browser completes it.
+    link = f'<a href="{client.dashboard_link}" target="_blank">Dask dashboard</a>'
+    display(HTML(f"Monitor progress in the {link}."))
+    return client
 
 
 def load(catalog):
