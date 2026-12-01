@@ -1,0 +1,49 @@
+# Environment for SPHEREx notebooks.
+# Additional installs are needed for Spectrophotometry Tool notebook (see build-spherex_spt-env.sh).
+name: spherex_spt
+channels:
+    - conda-forge
+dependencies:
+    - python>=3.11.0,<=3.13  # >=3.11.0 required by spherex-pipelines. kete doesn't provide wheels for >3.13.
+    - pip
+    # ---- spherex-pipelines dependencies
+    - astrometry  # must install astrometry before spherex-pipelines. Not available on PyPI.
+    - alive-progress
+    - astropy
+    - click>8.3.0  # pin required by spherex-pipelines.
+    - gwcs
+    - healpy>=1.17.1  # pin required by spherex-pipelines
+    - ipywidgets
+    - joblib
+    - matplotlib
+    - numba
+    - numpy
+    - parsl
+    - photutils
+    - psycopg2-binary  # lsst_daf_butler needs psycopg2 but that requires a compiler. Use psycopg2-binary instead.
+    - pyarrow
+    - pydantic>=2.3,<3  # pin required by spherex-pipelines
+    - regions
+    - reproject
+    - scikit-image
+    - scikit-learn
+    - scipy>=1.6  # pin required by spherex-pipelines
+    - sep
+    - sqlalchemy
+    - spiceypy
+    - swig==4.4.1  # swig==4.5.0 breaks tractor-spherex install
+    - tenacity
+    - tqdm
+    # ---- Additional libraries used in Spectrophotometry Tool notebook
+    - astroquery
+    - pyvo
+    - specutils
+    - s3fs
+
+    - pip:
+          # ---- spherex-pipelines dependencies not available on conda-forge
+          - opencv-python-headless  # required by tractor-spherex
+          - kete<2.0  # pin required by spherex-pipelines.
+          - lsst_ctrl_mpexec
+          - lsst_pipe_base
+          - lsst_daf_butler

@@ -1,2 +1,4 @@
 # Requires source extractor, which requires a conda install
 tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool_demo.md
+# Requires spherex-pipelines and tractor, which require a conda install
+tutorials/spherex/spherex_spectrophotometry/spherex_spectrophotometry_tool.md

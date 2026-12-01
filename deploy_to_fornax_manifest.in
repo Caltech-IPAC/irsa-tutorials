@@ -32,6 +32,9 @@ tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool/default
 tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool/firefly_viz.py
 tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool/sdt_utils.py
 tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool/source_extraction.py
+tutorials/spherex/spherex_spectrophotometry/build-spherex_spt-env.sh
+tutorials/spherex/spherex_spectrophotometry/conda-spherex_spt.yml
+tutorials/spherex/spherex_spectrophotometry/spherex_spectrophotometry_tool.md
 tutorials/spherex/spherex_mosaic.md
 tutorials/spherex/spherex_hipscube.md
 tutorials/techniques-and-tools/cloud-access-intro.md
