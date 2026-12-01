@@ -34,15 +34,16 @@ Euclid Data Release 1 (DR1) provides more than 170 million validated 1D spectra 
 Many science cases need the spectra of a large number of objects at once, for example to stack them, to train machine-learning models, or to study a published list of objects.
 
 Getting many spectra from the original data products is difficult:
-the spectra are packed into FITS files with one spectrum per extension and many spectra per file, and the services that return individual spectra are limited to about 1,000 spectra per query.
+the spectra are packed into FITS (Flexible Image Transport System) files with one spectrum per extension and many spectra per file, and the services that return individual spectra are limited to about 1,000 spectra per query.
 
 [TODO] Check the 1,000-spectra limit for the DR1 services (it was reported for Q1).
 
 IRSA provides the Euclid DR1 combined 1D spectra as a HATS catalog, `sir_combined_spectra`, with one spectrum per row.
 HATS (Hierarchical Adaptive Tiling Scheme) is a format that splits a catalog into Parquet files by position on the sky.
-The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library LSDB.
+The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library LSDB (Large Survey DataBase).
 Getting many spectra is therefore a catalog query, and the spectra can be joined to the other DR1 catalogs on `object_id`.
 For an introduction to the catalogs and the `spectrum` column, see the [Euclid DR1 HATS Catalogs introduction](1-euclid-dr1-hats-intro.md).
+This notebook uses only IRSA data, because IRSA is the NASA archive for Euclid.
 
 How we select the spectra depends on what we start from.
 This notebook covers four cases, each with a science case from a Euclid DR1 paper:
@@ -235,7 +236,7 @@ The paper selects on the grism and on `spe_line_snr_gf > 0`, not on the quality 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true.
 LSDB then applies them while it reads the Parquet files, so it reads and keeps only the rows that pass, instead of loading every row and filtering afterwards.
 We also read only the part of the sky around EDF-N, with a cone of 3 degrees around its center, which covers almost all of the field.
-The center comes from Table 1 of the [Euclid archive user guide at IRSA](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf), as in the [IRSA HATS catalogs with LSDB tutorial](../../techniques-and-tools/irsa-hats-with-lsdb.md).
+The center comes from Table 1 of the [Euclid archive user guide at IRSA (PDF, 0.3 MB)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf), as in the [IRSA HATS catalogs with LSDB tutorial](../../techniques-and-tools/irsa-hats-with-lsdb.md).
 
 ```{code-cell} ipython3
 # EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius that covers almost all of the field.
@@ -437,7 +438,12 @@ print(f"{len(lenses):,} grade A and B lens candidates")
 lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
 ```
 
-We load the positions into LSDB and cross match them against `sir_combined_spectra`.
+The lens candidates are spread over the whole DR1 area.
+To find their spectra, LSDB has to read every file of the spectra catalog that contains a lens candidate, and each file holds tens of thousands of spectra.
+For all 15,072 candidates, that is about 2,500 files, which would take hours.
+Here we keep the candidates within 3 degrees of a position in the Wide Survey with many of them; the same code works for the whole list, given more time.
+
+We load the positions into LSDB, keep those in the region, and cross match them against `sir_combined_spectra`.
 We use a radius of 2 arcseconds and allow up to 10 spectra per lens.
 This returns the spectra of the deflector, and of any nearby objects that the MER catalog detected separately, which can include lensed images; arcs that were not detected as separate objects have no spectrum of their own.
 
@@ -447,12 +453,14 @@ lens_positions = lsdb.from_dataframe(
     ra_column="RA_obj",
     dec_column="DEC_obj",
 )
-lens_spectra = lens_positions.crossmatch(
+lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=3 * 3600)
+lens_region_table = lens_region.compute()  # The positions only; this does not read the spectra.
+lens_spectra = lens_region.crossmatch(
     spectra_catalog, radius_arcsec=2, n_neighbors=10, suffixes=("_lens", "")
 )
 ```
 
-The lens candidates are spread over the whole DR1 area, so this cell reads files from all over the sky, and takes [TODO] minutes to run.
+This cell takes [TODO] minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -460,7 +468,7 @@ lens_spectra_table = load(lens_spectra)
 n_lenses_found = lens_spectra_table["Unique_Identifier_lens"].nunique()
 print(
     f"{len(lens_spectra_table):,} spectra within 2 arcsec of"
-    f" {n_lenses_found:,} of the {len(lenses):,} lens candidates"
+    f" {n_lenses_found:,} of the {len(lens_region_table):,} lens candidates in the region"
 )
 ```
 
@@ -498,11 +506,11 @@ When the list contains Euclid object IDs, we can look them up directly, without 
 The lens catalog gives the Euclid MER `object_id` (column `MER_object_id`) of most candidates.
 `id_search` looks up the IDs in the index table that comes with the catalog collection, which records which file holds each `object_id`, and reads only those files.
 
-[TODO] Check that the `sir_combined_spectra` collection has an index table; if not, remove this section.
+We look up the candidates in the same region as in Section 6.
 
 ```{code-cell} ipython3
-lens_object_ids = lenses["MER_object_id"].dropna().astype("int64").to_list()
-print(f"{len(lens_object_ids):,} lens candidates with a MER object_id")
+lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to_list()
+print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
 ```
 
 This cell takes [TODO] minutes to run.
@@ -527,13 +535,13 @@ Unlike the cross match in Section 6, `id_search` returns only the spectra of the
 +++
 
 For all spectra in a region around one position, we use a cone search.
-Here we take every spectrum within 1 degree of the planetary nebula NGC 6543, in the Euclid Deep Field North, and save them to disk.
-
-[TODO] Choose the radius.
+Here we take every spectrum within 0.1 degrees of the planetary nebula NGC 6543, in EDF-N, and save them to disk.
 
 ```{code-cell} ipython3
 ngc6543_ra, ngc6543_dec = 269.6394799, 66.6329765  # degrees
-region_spectra = spectra_catalog.cone_search(ra=ngc6543_ra, dec=ngc6543_dec, radius_arcsec=3600)
+region_spectra = spectra_catalog.cone_search(
+    ra=ngc6543_ra, dec=ngc6543_dec, radius_arcsec=0.1 * 3600
+)
 ```
 
 This cell takes [TODO] minutes to run.
@@ -572,9 +580,8 @@ We follow the paper's recipe:
 5. At each wavelength, take the median of all spectra.
 
 First we load the spectra of the sample galaxies within 0.6 degrees of the center of EDF-N.
-This cell takes [TODO] minutes to run.
-
-[TODO] Check that the region contains at least 4,000 galaxies of the sample; if not, increase the radius.
+This region contains 4,399 galaxies of the sample, whose spectra are in 33 files of the spectra catalog (compared with 440 files for the whole sample).
+This cell takes about 4 minutes to run on a Fornax server with 61 GiB of memory.
 
 ```{code-cell} ipython3
 %%time
@@ -667,7 +674,12 @@ plt.tight_layout()
 plt.show()
 ```
 
-[TODO] Describe which lines are visible, and compare with Figure 4 of the paper.
+The top panel shows that most spectra cover rest-frame wavelengths between about 4,000 and 9,000 Å; near the edges of the plot, only a few spectra contribute, so the stack is noisy there.
+
+In the stack, emission lines appear as peaks at the wavelengths marked by the dotted lines, which we placed at the known wavelengths of the lines; nothing was fitted to the data.
+The brightest is the H$\alpha$+[N II] complex, as expected for a sample selected for its bright H$\alpha$ line, followed by [O II], H$\beta$, the [O III] doublet, [S II], and the two [S III] lines.
+The weaker lines [Ne III], He I, and [O I] are also visible.
+These are the lines that the paper identifies in its stacks of galaxies with reliable redshifts (Figure 4).
 
 The paper (Sect. 4.3) warns that stacking galaxies with wrong redshifts can also produce features at the expected wavelengths, because the noise that misled the redshift measurement gets lined up.
 From its visual inspection, the paper finds that about 80% of the redshifts in its sample are correct (Sect. 4.3).
