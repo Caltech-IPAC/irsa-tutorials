@@ -96,6 +96,7 @@ import matplotlib.pyplot as plt  # Plot spectra
 import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from dask.distributed import Client  # Run LSDB queries in parallel
+from distributed.system import MEMORY_LIMIT  # Memory available to the Dask workers
 from IPython.display import HTML, display  # Clickable link to the Dask dashboard
 ```
 
@@ -158,10 +159,13 @@ def one_row_per_object(catalog):
     return catalog.map_partitions(lambda partition: partition.drop_duplicates("object_id"))
 
 
-def dask_client(catalog, max_workers=4):
-    """A Dask client with a few workers, each with an equal share of the machine's memory."""
+def dask_client(catalog, max_workers=2):
+    """A Dask client with a few single-threaded workers, sharing the memory equally."""
     n_workers = min(max_workers, os.cpu_count(), catalog.npartitions + 1)
-    client = Client(n_workers=n_workers, threads_per_worker=2, memory_limit="auto")
+    # Split all the available memory between the workers. With memory_limit="auto", each worker
+    # would only get the share of the memory that matches its share of the CPUs.
+    memory_limit = MEMORY_LIMIT // n_workers
+    client = Client(n_workers=n_workers, threads_per_worker=1, memory_limit=memory_limit)
     # On Fornax the link is relative to the Fornax address; as an HTML link, the browser completes it.
     link = f'<a href="{client.dashboard_link}" target="_blank">Dask dashboard</a>'
     display(HTML(f"Monitor progress in the {link}."))
@@ -230,7 +234,8 @@ The center comes from Table 1 of the [Euclid archive user guide at IRSA](https:/
 
 ```{code-cell} ipython3
 # EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius that covers almost all of the field.
-edfn = lsdb.ConeSearch(ra=269.732917, dec=66.017694, radius_arcsec=3 * 3600)
+edfn_ra, edfn_dec = 269.732917, 66.017694  # degrees
+edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)
 
 # Spectrum quality: many exposures, few missing pixels.
 quality = lsdb.open_catalog(
@@ -302,27 +307,25 @@ deep_spectra = join_on_object_id(deep_sample, spectra_catalog, "_spectra")
 
 For each join, LSDB prints a table of the columns it renamed because they are in both catalogs (`object_id` and the two position columns); this is expected.
 
-### 4.4 Save the Spectra
+### 4.4 Count the Galaxies
 
-We save the spectra of the sample to a local HATS catalog, which we use again in Section 9.
-This cell reads the four Deep catalogs and the spectra of the sample, so it takes [TODO] minutes to run.
+First we load only the sample itself, without the spectra, to compare it with the paper.
+This reads only small catalog columns, so it is much faster than loading the spectra.
+
+[TODO] Time this cell.
 
 ```{code-cell} ipython3
 %%time
-save(deep_spectra, "euclid_dr1_deep_galaxy_spectra")
+deep_sample_table = load(deep_sample)
+print(f"{len(deep_sample_table):,} galaxies (Euclid Collaboration: Le Brun et al. 2026: 76,002)")
 ```
 
-We count the galaxies and spectra in the saved catalog, reading only the `object_id` column.
-
-```{code-cell} ipython3
-saved_deep_ids = lsdb.open_catalog("euclid_dr1_deep_galaxy_spectra", columns=["object_id"])
-deep_ids = saved_deep_ids.compute()["object_id"]
-print(f"{deep_ids.nunique():,} galaxies (Euclid Collaboration: Le Brun et al. 2026: 76,002)")
-print(f"{len(deep_ids):,} spectra, {disk_size_gb('euclid_dr1_deep_galaxy_spectra'):.1f} GB on disk")
-```
-
-We find about 6% more galaxies than the paper ([TODO] final number).
+We find 80,432 galaxies, about 6% more than the paper's 76,002.
 The paper does not give every detail of its selection (for example, the exact data version), so a small difference is expected.
+
+These galaxies have 159,720 spectra (about two per galaxy: red grism and blue grism), which take 0.7 GB on disk.
+Loading all of them takes about 40 minutes on a Fornax server with 61 GiB of memory, because each file of the spectra catalog holds tens of thousands of spectra and is read whole, even when only a few of them belong to the sample.
+In Section 9 we therefore load the spectra of only part of the sample.
 
 +++
 
@@ -543,7 +546,10 @@ Averaging many spectra of similar galaxies (stacking) reduces the noise and reve
 
 Figure 4 of Euclid Collaboration: Le Brun et al. (2026) shows stacked spectra of 4,000 randomly chosen galaxies from their sample (Section 4), made with the Euclid stacking code SpectraPyle ([Euclid Collaboration: Quai et al. 2026](https://arxiv.org/abs/2509.16120)).
 The paper splits the 4,000 galaxies into four groups by how confident volunteers were in each redshift after looking at the spectra.
-Those grades are not public, so here we make a single stack of 4,000 randomly chosen galaxies from our sample.
+Those grades are not public, so here we make a single stack of 4,000 galaxies from our sample.
+
+As explained in Section 4.4, loading the spectra of the whole sample takes a long time.
+A stack does not need galaxies from the whole field, so we take the galaxies of the sample in a small part of EDF-N, whose spectra are in only a few files of the spectra catalog, and choose 4,000 of them at random.
 
 We follow the paper's recipe:
 
@@ -553,16 +559,25 @@ We follow the paper's recipe:
 4. Resample onto a common wavelength grid with 5 Å pixels.
 5. At each wavelength, take the median of all spectra.
 
-First we choose 4,000 galaxies and load their spectra from the catalog we saved in Section 4.
+First we load the spectra of the sample galaxies within 0.6 degrees of the center of EDF-N.
+This cell takes [TODO] minutes to run.
+
+[TODO] Check that the region contains at least 4,000 galaxies of the sample; if not, increase the radius.
+
+```{code-cell} ipython3
+%%time
+stack_region = deep_spectra.cone_search(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.6 * 3600)
+region_spectra_table = load(stack_region)
+print(f"{region_spectra_table['object_id'].nunique():,} galaxies in the region")
+```
+
+Then we choose 4,000 of these galaxies at random, and keep their spectra.
 
 ```{code-cell} ipython3
 rng = np.random.default_rng(seed=0)
-stack_ids = set(rng.choice(deep_ids.unique(), size=4000, replace=False))
-
-saved_deep = lsdb.open_catalog("euclid_dr1_deep_galaxy_spectra")
-stack_spectra = saved_deep.map_partitions(
-    lambda partition: partition[partition["object_id"].isin(stack_ids)]
-).compute()
+region_ids = region_spectra_table["object_id"].unique()
+stack_ids = rng.choice(region_ids, size=min(4000, len(region_ids)), replace=False)
+stack_spectra = region_spectra_table[region_spectra_table["object_id"].isin(stack_ids)]
 print(f"{len(stack_spectra):,} spectra of {stack_spectra['object_id'].nunique():,} galaxies")
 ```
 
