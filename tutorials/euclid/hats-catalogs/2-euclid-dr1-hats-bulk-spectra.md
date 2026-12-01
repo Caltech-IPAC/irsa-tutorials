@@ -21,10 +21,10 @@ authors:
 
 By the end of this tutorial, you will:
 
-- know how to get the spectra of thousands to millions of Euclid DR1 objects at once from the HATS catalog of combined 1D spectra;
-- know how to start from catalog values, a list of positions, a list of object IDs, or a region of the sky, using science cases from Euclid DR1 papers;
-- know how long these queries take and how much disk space the results use;
-- make a stacked spectrum like Figure 4 of a Euclid DR1 paper.
+- know how to get the spectra of thousands to millions of Euclid DR1 objects in one query;
+- know how to start from catalog values, a list of positions, a list of object IDs, or a region of the sky;
+- know how long these queries take and how much disk space they use;
+- stack thousands of spectra to reveal faint emission lines.
 
 +++
 
@@ -96,8 +96,12 @@ import matplotlib.pyplot as plt  # Plot spectra
 import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from dask.distributed import Client  # Run LSDB queries in parallel
+```
 
-plt.style.use("tableau-colorblind10")  # Color-blind friendly colors
+We use a color-blind friendly color cycle for all the plots in this notebook.
+
+```{code-cell} ipython3
+plt.style.use("tableau-colorblind10")
 ```
 
 ## 3. Catalog Paths and Helper Functions
@@ -126,7 +130,7 @@ The helper functions below do four things:
 
 - Join two catalogs on `object_id`. LSDB adds a suffix to the names of the columns that are in both catalogs (here, `object_id` and the position columns); we add it only to the second catalog's columns.
 - Keep one row per object.
-- Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel. You can follow the progress in the Dask dashboard, at the link that is printed.
+- Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on a few workers, with the memory of the machine shared between them.
 - Report the size of a saved catalog on disk.
 
 Click on the cell to expand it.
@@ -153,12 +157,10 @@ def one_row_per_object(catalog):
     return catalog.map_partitions(lambda partition: partition.drop_duplicates("object_id"))
 
 
-def dask_client(catalog):
-    """A Dask client with one worker per partition, up to the number of CPUs."""
-    n_workers = min(os.cpu_count(), catalog.npartitions + 1)
-    client = Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None)
-    print(f"You can monitor progress in the Dask dashboard at {client.dashboard_link}")
-    return client
+def dask_client(catalog, max_workers=4):
+    """A Dask client with a few workers, each with an equal share of the machine's memory."""
+    n_workers = min(max_workers, os.cpu_count(), catalog.npartitions + 1)
+    return Client(n_workers=n_workers, threads_per_worker=2, memory_limit="auto")
 
 
 def load(catalog):
@@ -182,75 +184,108 @@ def disk_size_gb(path):
 
 +++
 
-In this case, we have no positions or object IDs: we only know what kind of objects we want.
-As an example, we select the high-quality galaxy sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3, who used it to check how often the Euclid redshifts are correct.
-Their sample contains 76,002 galaxies in the Euclid Deep Field North (EDF-N), the only Euclid Deep Field with several visits in both grisms in DR1 (seven red grism and three blue grism visits).
+When we don't start with positions or object IDs, but only know what kind of objects we want, we filter the DR1 catalogs on their columns and then join the objects that pass to their spectra.
+
+As an example, we select the high-quality galaxy sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3: 76,002 galaxies in the Euclid Deep Field North (EDF-N), which the paper uses to evaluate the performance of the redshift measurement.
+The paper uses EDF-N because, with seven red grism and three blue grism visits, it has the most complete spectral coverage of the three Euclid Deep Fields.
 
 ### 4.1 The Selection Criteria
 
 Each criterion is a filter (a "cut") on a column of one of the DR1 catalogs.
-The catalogs come from three Euclid processing functions: MER (the merged multi-wavelength catalogs of the objects detected in the images), SPE (spectroscopic measurements, such as redshifts and emission lines), and SIR (the spectra themselves).
+The catalogs come from three Euclid processing functions: MER (multi-wavelength mosaics and the catalog of the objects detected in them), SPE (spectroscopic measurements, such as redshifts and emission lines), and SIR (the NISP spectra).
+The table below lists the criteria of Sect. 4.3 of the paper, with the paper's reason for each.
+The two criteria marked "this notebook" are not stated in Sect. 4.3; they are how we implement the paper's selection.
 
-| Catalog | Criterion | Meaning |
+| Catalog | Criterion | Reason |
 |---|---|---|
-| `spectro_z_spe_quality_deep` | `spe_n_dith_med >= 15`, `spe_npix >= 800` | The spectrum combines many exposures, and has few missing pixels |
-| `mer_catalogue_deep_survey` | `point_like_prob < 0.05` | The object is extended (a galaxy, not a star) |
-| | `spurious_prob < 0.5` | The detection is real, not an image artifact |
-| | `kron_radius < 50` | The object is smaller than 50 pixels on the image; larger objects are unlikely to be above redshift 0.85 |
-| `spectro_z_spe_galaxy_candidates_deep` | `spe_rank == 0` | The pipeline's best redshift for the galaxy |
-| | `0.85 <= spe_z <= 1.85` | The redshift range in which the hydrogen H$\alpha$ line falls in the red grism spectrum |
-| | `spe_z_prob > 0.94`, `spe_z_rel > 0.05` | The pipeline is confident in the redshift |
-| `spectro_line_features_spe_line_features_deep` | H$\alpha$ line with `spe_line_flux_gf > 1.5e-16`, `spe_line_snr_gf > 0` | The H$\alpha$ line is bright, and detected (signal-to-noise ratio above 0) |
-| | Last digit of `spe_line_qual_gf` is 2 or 3 | The line was measured in the red grism, or in both grisms combined |
+| `spectro_z_spe_quality_deep` | `spe_n_dith_med >= 15`, `spe_npix >= 800` | "To ensure complete spectra built from a sufficient number of individual visits" |
+| `mer_catalogue_deep_survey` | `point_like_prob < 0.05`, `spurious_prob < 0.5`, `kron_radius < 50` | Criteria of the Galaxy Clustering Science Working Group, to exclude point-like objects (mainly stars), large objects ("for which the redshift is unlikely to be actually greater than 0.85"), and objects "whose reality is uncertain". `kron_radius` is in pixels ([MER catalog description](https://euclid.esac.esa.int/dr/dr1/dpdd/merdpd/dpcards/mer_finalcatalog.html)). |
+| `spectro_z_spe_galaxy_candidates_deep` | `spe_rank == 0` (this notebook) | The pipeline's best redshift solution for each galaxy, as in the paper's example query (Appendix C) |
+| | `0.85 <= spe_z <= 1.85` | "To ensure that the H$\alpha$ line is detected in the RGS [red grism] spectrum" |
+| | `spe_z_prob > 0.94`, `spe_z_rel > 0.05` | "To further improve the results"; excluding small values of `spe_z_rel` "allows the exclusion of a small fraction of wrong redshifts without losing the correct ones" |
+| `spectro_line_features_spe_line_features_deep` | H$\alpha$ line, `spe_rank == 0` (this notebook) | The H$\alpha$ measurement for the same (best) redshift solution |
+| | `spe_line_flux_gf > 1.5e-16` | An H$\alpha$ flux above $1.5 \times 10^{-16}$ erg s$^{-1}$ cm$^{-2}$, "to ensure completeness at the level of $2 \times 10^{-16}$" |
+| | `spe_line_snr_gf > 0` | To discard "low-quality flux measurements" |
+| | Last digit of `spe_line_qual_gf` is 2 or 3 | "Measurements made on either the RGS or combined between the two grisms" |
 
-The lines catalog has one row per line, redshift candidate, and grism, so a galaxy can have several H$\alpha$ rows.
-The quality flag `spe_line_qual_gf` has three digits: the first gives the fitting method, the second the quality of the measurement, and the last the grism (1: blue, 2: red, 3: both combined).
-The paper selects on the last digit (the grism) and on `spe_line_snr_gf > 0`, not on the quality digit; see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for the meaning of the other digits.
+The lines catalog has one row per line, redshift solution, and grism.
+The quality flag `spe_line_qual_gf` has three digits, defined in Appendix D of the paper: the first gives the fitting method, the second the quality of the measurement, and the last the grism (1: blue, 2: red, 3: both combined).
+The paper selects on the grism and on `spe_line_snr_gf > 0`, not on the quality digit; see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for more on this flag.
 
 [TODO] Test whether also requiring a good second digit (1 or 5) brings the number of galaxies closer to the paper's.
 
++++
+
+### 4.2 Open the Catalogs with the Criteria
+
+We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true.
+LSDB then applies them while it reads the Parquet files, so it reads and keeps only the rows that pass, instead of loading every row and filtering afterwards.
+We also read only the part of the sky around EDF-N, with a cone of 3 degrees around its center, which covers almost all of the field.
+The center comes from Table 1 of the [Euclid archive user guide at IRSA](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf), as in the [IRSA HATS catalogs with LSDB tutorial](../../techniques-and-tools/irsa-hats-with-lsdb.md).
+
 ```{code-cell} ipython3
+# EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius that covers almost all of the field.
+edfn = lsdb.ConeSearch(ra=269.732917, dec=66.017694, radius_arcsec=3 * 3600)
+
+# Spectrum quality: many exposures, few missing pixels.
 quality = lsdb.open_catalog(
     collection_uri("spectro_z_spe_quality_deep"),
-    columns=["object_id", "spe_n_dith_med", "spe_npix"],
-).query("spe_n_dith_med >= 15 and spe_npix >= 800")
+    columns=["object_id"],
+    search_filter=edfn,
+    filters=[["spe_n_dith_med", ">=", 15], ["spe_npix", ">=", 800]],
+)
 
+# Object properties: extended, real, and not very large.
 mer = lsdb.open_catalog(
     collection_uri("mer_catalogue_deep_survey"),
-    columns=["object_id", "point_like_prob", "spurious_prob", "kron_radius"],
-).query("point_like_prob < 0.05 and spurious_prob < 0.5 and kron_radius < 50")
+    columns=["object_id"],
+    search_filter=edfn,
+    filters=[["point_like_prob", "<", 0.05], ["spurious_prob", "<", 0.5], ["kron_radius", "<", 50]],
+)
 
+# Redshift: the best solution, in the H-alpha range, with high probability and reliability.
 galaxies = lsdb.open_catalog(
     collection_uri("spectro_z_spe_galaxy_candidates_deep"),
-    columns=["object_id", "spe_rank", "spe_z", "spe_z_prob", "spe_z_rel"],
-).query(
-    "spe_rank == 0 and spe_z >= 0.85 and spe_z <= 1.85 and spe_z_prob > 0.94 and spe_z_rel > 0.05"
+    columns=["object_id", "spe_z"],
+    search_filter=edfn,
+    filters=[
+        ["spe_rank", "==", 0],
+        ["spe_z", ">=", 0.85],
+        ["spe_z", "<=", 1.85],
+        ["spe_z_prob", ">", 0.94],
+        ["spe_z_rel", ">", 0.05],
+    ],
 )
 
-# Quality flags whose last digit is 2 (red grism) or 3 (both grisms combined).
+# H-alpha line: bright, detected, and measured in the red grism (last flag digit 2)
+# or in both grisms combined (last flag digit 3).
 red_or_combined_flags = [flag for flag in range(100, 400) if flag % 10 in (2, 3)]
-halpha_criteria = (
-    "spe_rank == 0 and spe_line_name == 'Halpha'"
-    " and spe_line_flux_gf > 1.5e-16 and spe_line_snr_gf > 0"
-    f" and spe_line_qual_gf in {red_or_combined_flags}"
-)
-line_columns = [
-    "object_id", "spe_rank", "spe_line_name",
-    "spe_line_flux_gf", "spe_line_snr_gf", "spe_line_qual_gf",
+halpha_filters = [
+    ["spe_rank", "==", 0],
+    ["spe_line_name", "==", "Halpha"],
+    ["spe_line_flux_gf", ">", 1.5e-16],
+    ["spe_line_snr_gf", ">", 0],
+    ["spe_line_qual_gf", "in", red_or_combined_flags],
 ]
 halpha = lsdb.open_catalog(
-    collection_uri("spectro_line_features_spe_line_features_deep"), columns=line_columns
-).query(halpha_criteria)
+    collection_uri("spectro_line_features_spe_line_features_deep"),
+    columns=["object_id"],
+    search_filter=edfn,
+    filters=halpha_filters,
+)
 ```
 
 These cells run quickly, because LSDB does not read any data yet: it only records the queries.
 
 +++
 
-### 4.2 Combine the Criteria
+### 4.3 Combine the Criteria
 
 Every Euclid DR1 HATS catalog is partitioned using coordinates calculated from `object_id`, so an object falls in the same part of the sky in every catalog, and LSDB can join the catalogs partition by partition.
-A galaxy can have two H$\alpha$ rows (red grism and combined), so we keep one row per galaxy.
+
+The lines catalog can have more than one H$\alpha$ row for the same galaxy that passes the criteria: for example, one for the measurement in the red grism alone, and one for the measurement that combines both grisms.
+The join would then return that galaxy twice, and in the next step it would get its spectra twice.
+So after joining the H$\alpha$ rows, we keep only one row per galaxy.
 Then we join the galaxies to their spectra.
 
 ```{code-cell} ipython3
@@ -260,7 +295,9 @@ deep_sample = one_row_per_object(join_on_object_id(deep_sample, halpha, "_halpha
 deep_spectra = join_on_object_id(deep_sample, spectra_catalog, "_spectra")
 ```
 
-### 4.3 Save the Spectra
+For each join, LSDB prints a table of the columns it renamed because they are in both catalogs (`object_id` and the two position columns); this is expected.
+
+### 4.4 Save the Spectra
 
 We save the spectra of the sample to a local HATS catalog, which we use again in Section 9.
 This cell reads the four Deep catalogs and the spectra of the sample, so it takes [TODO] minutes to run.
@@ -288,42 +325,49 @@ The paper does not give every detail of its selection (for example, the exact da
 
 +++
 
-The Wide Survey covers about 1,900 square degrees in DR1, and its galaxies with a bright H$\alpha$ line are the sample Euclid uses to map the large-scale structure of the Universe.
-Euclid Collaboration: Le Brun et al. (2026), Sect. 5.1, define a high-quality sample for Wide Survey spectra with the same criteria as in Section 4, except that they drop the `spe_z_prob` criterion and require only `spe_npix >= 300` and `spe_n_dith_med > 3`, because Wide Survey spectra have fewer exposures.
-The paper tests these criteria on single visits of the EDF-N, which have the same exposure setup as the Wide Survey; here we apply them to the Wide Survey catalogs.
+The Wide Survey covers about 1,900 square degrees in DR1 ([Pérez-Couto et al. 2026](https://arxiv.org/abs/2611.36036)), and its galaxies at $0.85 \le z \le 1.85$ with a bright H$\alpha$ line are the cosmology target sample of Euclid (Euclid Collaboration: Le Brun et al. 2026, Sect. 4.3).
+In Sect. 5.1, the paper builds a high-quality sample with "the same criteria on all parameters but `spe_z_prob`" as in Section 4, but requiring only 300 valid pixels and a median of more than three dithers.
+The paper applies these criteria to single visits of the EDF-N, which have the same exposure setup as the Wide Survey; here we apply them to the Wide Survey catalogs.
 
-To keep the run time reasonable, we select a region of the Wide Survey with a cone search, which LSDB uses to read only the files in that region.
+To keep the run time reasonable, we read only a region of the Wide Survey, with a cone search.
+As in Section 4, we pass the criteria to `lsdb.open_catalog` as `filters`.
 
 [TODO] Choose the center and radius so that the region contains about one million spectra.
 
 ```{code-cell} ipython3
-wide_ra, wide_dec, wide_radius_deg = 69.316, -47.252, 5  # [TODO] degrees
+# [TODO] Center and radius of the Wide Survey region.
+wide_region = lsdb.ConeSearch(ra=69.316, dec=-47.252, radius_arcsec=5 * 3600)
 
 
-def wide_catalog(name, columns, criteria):
-    """Open a Wide Survey catalog in the region, with the given columns, and apply the criteria."""
-    catalog = lsdb.open_catalog(collection_uri(name), columns=columns)
-    region = catalog.cone_search(ra=wide_ra, dec=wide_dec, radius_arcsec=wide_radius_deg * 3600)
-    return region.query(criteria)
+def open_wide(name, columns, filters):
+    """Open a Wide Survey catalog in the region, with the given columns and filters."""
+    return lsdb.open_catalog(
+        collection_uri(name), columns=columns, search_filter=wide_region, filters=filters
+    )
 
 
-wide_galaxies = wide_catalog(
+# Redshift: the best solution, in the H-alpha range, with high reliability
+# (no spe_z_prob criterion).
+wide_galaxies = open_wide(
     "spectro_z_spe_galaxy_candidates_wide_survey",
-    ["object_id", "spe_rank", "spe_z", "spe_z_rel"],
-    "spe_rank == 0 and spe_z >= 0.85 and spe_z <= 1.85 and spe_z_rel > 0.05",
+    ["object_id", "spe_z"],
+    [["spe_rank", "==", 0], ["spe_z", ">=", 0.85], ["spe_z", "<=", 1.85], ["spe_z_rel", ">", 0.05]],
 )
-wide_quality = wide_catalog(
+# Spectrum quality, relaxed for the Wide Survey.
+wide_quality = open_wide(
     "spectro_z_spe_quality_wide_survey",
-    ["object_id", "spe_n_dith_med", "spe_npix"],
-    "spe_n_dith_med > 3 and spe_npix >= 300",
+    ["object_id"],
+    [["spe_n_dith_med", ">", 3], ["spe_npix", ">=", 300]],
 )
-wide_mer = wide_catalog(
+# Object properties, as in Section 4.
+wide_mer = open_wide(
     "mer_catalogue_wide_survey",
-    ["object_id", "point_like_prob", "spurious_prob", "kron_radius"],
-    "point_like_prob < 0.05 and spurious_prob < 0.5 and kron_radius < 50",
+    ["object_id"],
+    [["point_like_prob", "<", 0.05], ["spurious_prob", "<", 0.5], ["kron_radius", "<", 50]],
 )
-wide_halpha = wide_catalog(
-    "spectro_line_features_spe_line_features_wide_survey", line_columns, halpha_criteria
+# H-alpha line, as in Section 4.
+wide_halpha = open_wide(
+    "spectro_line_features_spe_line_features_wide_survey", ["object_id"], halpha_filters
 )
 
 wide_sample = join_on_object_id(wide_galaxies, wide_quality, "_quality")
@@ -623,7 +667,7 @@ From its visual inspection, the paper finds that about 80% of the redshifts in i
 - Euclid Collaboration: Quai et al. 2026, *Euclid preparation. Predicting star-forming galaxy scaling relations with the spectral stacking code SpectraPyle*, [arXiv:2509.16120](https://arxiv.org/abs/2509.16120)
 - Pérez-Couto et al. 2026, *Euclid: Data Release 1 (DR1) -- A deep near-infrared search for low-mass and substellar companions to white dwarfs*, [arXiv:2611.36036](https://arxiv.org/abs/2611.36036)
 
-## About this notebook
+## About This Notebook
 
 **Updated:** 2026-12-01
 
