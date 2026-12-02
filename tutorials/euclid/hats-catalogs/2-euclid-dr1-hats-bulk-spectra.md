@@ -135,6 +135,9 @@ The helper functions below do four things:
 - Join two catalogs on `object_id`. LSDB adds a suffix to the names of the columns that are in both catalogs (here, `object_id` and the position columns); we add it only to the second catalog's columns.
 - Keep one row per object.
 - Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on a few workers, with the memory of the machine shared between them. A link to the Dask dashboard, where you can follow the progress, is printed when the client starts.
+- Find the usable wavelength bins of a spectrum.
+  The `mask` column of a spectrum is a set of quality flags for each bin.
+  As in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), we consider a bin unusable if its `mask` value is odd (flag `NOT_USE`: invalid flux) or is 64 or more (flag `ABS_FLUX`: suspicious flux calibration); the other flags are warnings.
 - Report the size of a saved catalog on disk.
 
 Click on the cell to expand it.
@@ -188,6 +191,11 @@ def save(catalog, path):
     """Save a catalog query to a local HATS catalog."""
     with dask_client(catalog):
         catalog.write_catalog(path, overwrite=True)
+
+
+def good_bins(spectrum):
+    """True for usable bins: flags NOT_USE (odd mask) and ABS_FLUX (mask >= 64) not set."""
+    return (spectrum["mask"] % 2 == 0) & (spectrum["mask"] < 64)
 
 
 def disk_size_gb(path):
@@ -388,8 +396,8 @@ wide_sample = one_row_per_object(join_on_object_id(wide_sample, wide_halpha, "_h
 wide_spectra = join_on_object_id(wide_sample, spectra_catalog, "_spectra")
 ```
 
-First we count the galaxies in the region, without their spectra, as in Section 4.4.
-This cell takes [TODO] minutes to run.
+We count the galaxies in the region, without their spectra, as in Section 4.4.
+This cell takes about 4 minutes to run on a Fornax server with 61 GiB of memory.
 
 ```{code-cell} ipython3
 %%time
@@ -397,22 +405,10 @@ wide_sample_table = load(wide_sample)
 print(f"{len(wide_sample_table):,} galaxies in the region")
 ```
 
-Then, instead of loading the spectra into memory, we save them to a local HATS catalog, which can be opened again later with `lsdb.open_catalog`.
-This cell reads all the spectra of the sample, so it takes [TODO] minutes to run.
-
-```{code-cell} ipython3
-%%time
-save(wide_spectra, "euclid_dr1_wide_galaxy_spectra")
-```
-
-```{code-cell} ipython3
-saved_wide_ids = lsdb.open_catalog("euclid_dr1_wide_galaxy_spectra", columns=["object_id"])
-wide_ids = saved_wide_ids.compute()["object_id"]
-print(f"{wide_ids.nunique():,} galaxies, {len(wide_ids):,} spectra")
-print(f"{disk_size_gb('euclid_dr1_wide_galaxy_spectra'):.1f} GB on disk")
-```
-
-[TODO] Describe the result: the number of spectra, the time, and the size on disk.
+The region contains 221,140 galaxies of the high-quality sample.
+Their spectra are the query `wide_spectra` defined above.
+We do not load them here: their spectra are spread over about 400 files of the spectra catalog, and in Section 4.4, loading spectra from 440 files took about 40 minutes.
+To load or save them, run `load(wide_spectra)` or `save(wide_spectra, "euclid_dr1_wide_galaxy_spectra")`; Section 8 shows how to save spectra to disk on a smaller region.
 
 +++
 
@@ -431,7 +427,12 @@ We download the catalog (about 4 MB, a zip file with the catalog and a README) a
 lens_url = "https://zenodo.org/api/records/19654904/files/ECLIPSE_object_catalogue.zip/content"
 with urllib.request.urlopen(lens_url) as response:
     with zipfile.ZipFile(io.BytesIO(response.read())) as lens_zip:
-        lenses = pd.read_csv(lens_zip.open("ECLIPSE_object_catalogue/ECLIPSE_object_catalogue.csv"))
+        # Read MER_object_id as integers that can be missing ("Int64"); as floating-point numbers,
+        # the 19-digit IDs would lose their last digits.
+        lenses = pd.read_csv(
+            lens_zip.open("ECLIPSE_object_catalogue/ECLIPSE_object_catalogue.csv"),
+            dtype={"MER_object_id": "Int64"},
+        )
 
 lenses = lenses[lenses["Expert_Grade"].isin(["A", "B"])]
 print(f"{len(lenses):,} grade A and B lens candidates")
@@ -449,7 +450,7 @@ This returns the spectra of the deflector, and of any nearby objects that the ME
 
 ```{code-cell} ipython3
 lens_positions = lsdb.from_dataframe(
-    lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade"]],
+    lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]],
     ra_column="RA_obj",
     dec_column="DEC_obj",
 )
@@ -460,7 +461,7 @@ lens_spectra = lens_region.crossmatch(
 )
 ```
 
-This cell takes [TODO] minutes to run.
+This cell takes about 4 minutes to run on a Fornax server with 61 GiB of memory.
 
 ```{code-cell} ipython3
 %%time
@@ -472,29 +473,20 @@ print(
 )
 ```
 
-Here we plot the spectra found near the lens candidate with the most spectra.
-As in the introduction tutorial, we skip wavelength bins with an odd `mask` value or a `mask` value of 64 or more, and multiply the flux by the scale factor $10^{-16}$ (FITS keyword `FSCALE`), which the catalog's unit metadata omits.
+We find 317 spectra within 2 arcseconds of 275 of the 276 lens candidates in the region.
+
+Not every spectrum has usable data.
+Using the `good_bins` function from Section 3, we count the spectra that have no usable wavelength bins at all.
 
 ```{code-cell} ipython3
-FSCALE = 1e-16
-
-busiest_lens = lens_spectra_table["Unique_Identifier_lens"].value_counts().index[0]
-fig, ax = plt.subplots(figsize=(10, 4))
-busiest_spectra = lens_spectra_table[lens_spectra_table["Unique_Identifier_lens"] == busiest_lens]
-for _, row in busiest_spectra.iterrows():
-    spectrum = row["spectrum"]
-    bad = (spectrum["mask"] % 2 == 1) | (spectrum["mask"] >= 64)
-    label = f"{row['object_id']} {row['lrange']} ({row['_dist_arcsec']:.1f} arcsec)"
-    flux = (spectrum["signal"] * FSCALE).where(~bad)
-    ax.plot(spectrum["wavelength"] / 1e4, flux, lw=0.7, label=label)
-ax.set_xlabel("Wavelength (micron)")
-ax.set_ylabel("Flux (erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
-ax.set_title(f"Spectra within 2 arcsec of lens candidate {busiest_lens}")
-ax.legend(fontsize=8)
-plt.show()
+n_good_bins = [good_bins(row["spectrum"]).sum() for _, row in lens_spectra_table.iterrows()]
+n_empty = sum(n == 0 for n in n_good_bins)
+print(f"{n_empty:,} of the {len(lens_spectra_table):,} spectra have no usable bins")
 ```
 
-[TODO] Describe the plot.
+[TODO] Give the number of spectra with no usable bins.
+
+In Section 7.1, we look at the spectrum of one of these lens candidates that was studied in detail in a Euclid DR1 paper.
 
 +++
 
@@ -525,6 +517,55 @@ print(f"{len(id_spectra_table):,} spectra of {n_ids_found:,} lens candidates")
 Unlike the cross match in Section 6, `id_search` returns only the spectra of the objects themselves, not of their neighbors.
 
 [TODO] Compare the time with Section 6.
+
+### 7.1 A Known Lens: PS1J1821+7130
+
+[Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) studied four strong lenses in detail with the Euclid NISP spectra.
+One of them, PS1J1821+7130 (their Sect. 2.4), is a galaxy at redshift 0.235 surrounded by an Einstein ring: the image of a more distant galaxy, stretched into a ring by the lens.
+From the Euclid spectra, they measure a redshift of 1.366 for the galaxy in the ring, from its H$\alpha$ emission line (their Table 1 and Figure 4).
+At this redshift, the H$\alpha$ line (rest-frame vacuum wavelength 6,564.6 Å) is observed at $6564.6 \times (1 + 1.366) \approx 15{,}532$ Å, in the red grism.
+
+This lens is also in the lens catalog of Section 6, as `EUCL-DR1-L015763`, with its Euclid `object_id`.
+
+```{code-cell} ipython3
+known_lens = lenses[lenses["Unique_Identifier"] == "EUCL-DR1-L015763"]
+lens_columns = ["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]
+known_lens[lens_columns + ["desi_deflector_specz"]]
+```
+
+The column `desi_deflector_specz` is the redshift of the lens galaxy measured by the DESI survey, 0.235, the same as in Bergamini et al. (2026).
+We look up the spectra of the lens galaxy by its `object_id`.
+
+```{code-cell} ipython3
+known_lens_id = int(known_lens["MER_object_id"].iloc[0])
+known_lens_spectra = spectra_catalog.id_search(values={"object_id": [known_lens_id]})
+known_lens_spectra = known_lens_spectra.compute()
+known_lens_spectra[["object_id", "lrange"]]
+```
+
+We plot the spectra, with the flux multiplied by the scale factor $10^{-16}$ (FITS keyword `FSCALE`), which the catalog's unit metadata omits, and mark the wavelength at which Bergamini et al. (2026) detect the H$\alpha$ line of the ring.
+
+```{code-cell} ipython3
+FSCALE = 1e-16
+ring_halpha = 6564.6 * (1 + 1.366)  # Angstrom
+
+fig, ax = plt.subplots(figsize=(10, 4))
+for _, row in known_lens_spectra.iterrows():
+    spectrum = row["spectrum"]
+    flux = (spectrum["signal"] * FSCALE).where(good_bins(spectrum))
+    ax.plot(spectrum["wavelength"], flux, lw=0.7, label=row["lrange"])
+ax.axvline(ring_halpha, color="gray", ls="--", label=r"Ring H$\alpha$ (Bergamini et al. 2026)")
+ax.set_xlabel("Wavelength (Angstrom)")
+ax.set_ylabel("Flux (erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
+ax.set_title("PS1J1821+7130 (EUCL-DR1-L015763)")
+ax.legend()
+plt.show()
+```
+
+The spectrum of the lens galaxy shows a strong emission line at the marked wavelength, where Bergamini et al. (2026) detect the H$\alpha$ emission of the ring in their own extraction of the Euclid data.
+The ring is close to the lens galaxy, so its light is likely included in the lens galaxy's spectrum in this catalog.
+
+[TODO] Check this description against the plot.
 
 [TODO] Alternative science case: the 13,122 white dwarfs of Pérez-Couto et al. (2026), whose catalog at the CDS includes the Euclid `object_id`, once it is available.
 
@@ -610,7 +651,7 @@ tags: [hide-cell]
 ---
 def normalized_spectrum(spectrum):
     """Wavelengths and median-normalized flux of the good bins of one spectrum."""
-    good = (spectrum["mask"] % 2 == 0) & (spectrum["mask"] < 64)
+    good = good_bins(spectrum)
     wavelength = spectrum["wavelength"][good].to_numpy()
     flux = spectrum["signal"][good].to_numpy()
     median = np.median(flux) if flux.size else 0
