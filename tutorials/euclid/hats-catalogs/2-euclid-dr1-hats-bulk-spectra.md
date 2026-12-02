@@ -52,12 +52,12 @@ All the Euclid data in this notebook come from IRSA, the NASA archive for Euclid
 How we select the spectra depends on what we start from.
 This notebook covers four starting points:
 
-| Starting point | Example | Section |
-|---|---|---|
-| A region of the sky | All spectra around the planetary nebula NGC 6543 | 4 |
-| A list of positions | The strong lens candidates of Euclid Collaboration: Lines et al. (2026) | 5 |
-| A list of object IDs | The same lens candidates, by their Euclid object ID | 6 |
-| Catalog values | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026) | 7 |
+| Case | Starting point | Example | Section |
+|---|---|---|---|
+| 1 | A region of the sky | All spectra around the planetary nebula NGC 6543 | 4 |
+| 2 | A list of positions | The strong lens candidates of Euclid Collaboration: Lines et al. (2026) | 5 |
+| 3 | A list of object IDs | The same lens candidates, by their Euclid object ID | 6 |
+| 4 | Catalog values | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026) | 7 |
 
 In Section 8, we use the spectra from Section 7 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
 
@@ -75,7 +75,7 @@ The cross match in Section 5 is different: it returns the spectra of all objects
 ### 1.2 Runtime
 
 Several cells in this notebook can take several minutes to run.
-They are marked in the text above them, with the time they took on Fornax, on a server with 61 GiB of memory ([TODO] server type and environment).
+They are marked in the text above them, with the time they took on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) ([TODO] environment).
 On a server with less memory, the Dask workers can run out of memory.
 
 Most of the time goes into reading the files of the spectra catalog.
@@ -86,6 +86,8 @@ This notebook also saves a catalog of spectra to local disk (about 0.2 GB, in Se
 +++
 
 ## 2. Imports
+
+[TODO] Name the Fornax environment to use. In the Fornax run of 2026-12-01, the `python3` kernel (`/opt/envs/python3`) did not have LSDB, so the `%pip install` line below had to be uncommented; either name an environment that has LSDB, or uncomment the line.
 
 ```{code-cell} ipython3
 # # Uncomment the next line to install dependencies if needed.
@@ -216,7 +218,7 @@ def disk_size_gb(path):
     return sum(file.stat().st_size for file in Path(path).rglob("*") if file.is_file()) / 1e9
 ```
 
-## 4. Spectra in a Region of the Sky
+## 4. Case 1: Spectra in a Region of the Sky
 
 +++
 
@@ -230,7 +232,7 @@ region_spectra = spectra_catalog.cone_search(
 )
 ```
 
-This cell takes less than a minute to run.
+This cell takes about 1 minute to run.
 
 ```{code-cell} ipython3
 %%time
@@ -258,12 +260,12 @@ The region contains 32,890 spectra, which take 0.2 GB on disk.
 
 +++
 
-## 5. Spectra for a List of Positions
+## 5. Case 2: Spectra for a List of Positions
 
 +++
 
 In this case, we start from a published list of positions.
-[Euclid Collaboration: Lines et al. (2026)](https://arxiv.org/abs/2611.15883) found 26,662 strong gravitational lens candidates in Euclid DR1 by visual inspection, and published them on Zenodo.
+[Euclid Collaboration: Lines et al. (2026)](https://arxiv.org/abs/2611.15883) visually inspected and graded 26,662 possible strong gravitational lenses in Euclid DR1, and published the catalog on Zenodo.
 A strong lens is a massive galaxy (the deflector) that bends the light of a more distant galaxy behind it into arcs or multiple images, typically within about 1 arcsecond of the deflector.
 Measuring the redshifts of the deflector and of the lensed source needs their spectra; [Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) show that this is possible with the Euclid NISP spectra.
 
@@ -286,7 +288,7 @@ lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id
 ```
 
 The lens candidates are spread over the whole DR1 area.
-To find their spectra, LSDB has to read every file of the spectra catalog that contains a lens candidate: about 2,500 files for all 15,072 candidates, which would take hours (Section 9.1).
+To find their spectra, LSDB has to read every file of the spectra catalog that contains a lens candidate, which for all 15,072 candidates would take hours (Section 9.1).
 Here we keep the candidates within 3 degrees of a position in the Wide Survey with many of them; the same code works for the whole list, given more time.
 
 We load the positions into LSDB, keep those in the region, and cross match them against `sir_combined_spectra`.
@@ -310,7 +312,7 @@ lens_spectra = lens_region.crossmatch(
 )
 ```
 
-This cell takes about 4 minutes to run.
+This cell takes about 5 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -344,7 +346,7 @@ In Section 6.1, we look at the spectrum of one of these lens candidates that was
 
 +++
 
-## 6. Spectra for a List of Object IDs
+## 6. Case 3: Spectra for a List of Object IDs
 
 +++
 
@@ -359,7 +361,7 @@ lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to
 print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
 ```
 
-This cell takes about 5 minutes to run.
+This cell takes about 6 minutes to run.
 LSDB prints the list of IDs it searches for, and a warning about the estimated size of the files it reads; the result itself is small.
 
 ```{code-cell} ipython3
@@ -376,7 +378,7 @@ id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 ```
 
 Unlike the cross match in Section 5, `id_search` returns only the spectra of the objects themselves, not of their neighbors.
-It is not faster than the cross match here (about 5 minutes, compared with about 4), because it also has to read the files of the spectra catalog that hold the objects, after first looking up the IDs in the index table.
+It is not faster than the cross match here (about 6 minutes, compared with about 5), because it also has to read the files of the spectra catalog that hold the objects, after first looking up the IDs in the index table.
 
 ### 6.1 A known lens: PS1J1821+7130
 
@@ -424,12 +426,9 @@ plt.show()
 The lens galaxy has a red grism spectrum only: PS1J1821+7130 is in the Wide Survey, which is observed with the red grism (Bergamini et al. 2026, Sect. 3).
 The gaps in the spectrum are wavelength bins flagged as unusable in the `mask` column, which we do not plot.
 
-The spectrum shows a strong emission line at the marked wavelength, where Bergamini et al. (2026) detect the H$\alpha$ emission of the ring in their own extraction of the Euclid data.
-The ring is close to the lens galaxy, so its light is likely included in the lens galaxy's spectrum in this catalog.
-
 +++
 
-## 7. Spectra for a Catalog Selection
+## 7. Case 4: Spectra for a Catalog Selection
 
 +++
 
@@ -469,11 +468,11 @@ The paper selects on the grism and on `spe_line_snr_gf > 0`, not on the quality 
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true.
 LSDB then applies them while it reads the Parquet files, so it reads and keeps only the rows that pass, instead of loading every row and filtering afterwards.
-We also read only the part of the sky around EDF-N, with a cone of 3 degrees around its center, which covers almost all of the field.
+We also read only the part of the sky within 3 degrees of the center of EDF-N.
 The center comes from Table 1 of the [Euclid archive user guide at IRSA (PDF, 0.3 MB)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf), as in the [IRSA HATS catalogs with LSDB tutorial](../../techniques-and-tools/irsa-hats-with-lsdb.md).
 
 ```{code-cell} ipython3
-# EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius that covers almost all of the field.
+# EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius of 3 degrees.
 edfn_ra, edfn_dec = 269.732917, 66.017694  # degrees
 edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)
 
@@ -549,7 +548,7 @@ For each join, LSDB prints a table of the columns it renamed because they are in
 ### 7.4 Count the galaxies
 
 First we load only the sample itself, without the spectra, to compare it with the paper.
-This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 2 minutes.
+This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 2.5 minutes.
 
 ```{code-cell} ipython3
 %%time
@@ -558,7 +557,7 @@ print(f"{len(deep_sample_table):,} galaxies (Euclid Collaboration: Le Brun et al
 ```
 
 We find 80,432 galaxies, about 6% more than the paper's 76,002.
-The paper does not give every detail of its selection (for example, the exact data version), so a small difference is expected.
+We have not found the cause of the difference.
 
 ```{code-cell} ipython3
 deep_sample_table[["object_id", "spe_z"]].head()
@@ -594,7 +593,7 @@ We follow the paper's recipe:
 
 First we load the spectra of the sample galaxies within 0.6 degrees of the center of EDF-N.
 This region contains 4,399 galaxies of the sample, whose spectra are in 33 files of the spectra catalog (compared with 440 files for the whole sample).
-This cell takes about 5 minutes to run.
+This cell takes about 5.5 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -716,20 +715,20 @@ From its visual inspection, the paper finds that about 80% of the redshifts in i
 
 The table below summarizes the queries of this notebook, with their run times.
 
-| Starting point | Result | Time |
-|---|---|---|
-| Region of 0.1 degrees in radius (Section 4) | 32,890 spectra, saved to disk (0.2 GB) | Less than 1 minute |
-| List of 276 positions (Section 5) | 317 spectra | 4 minutes |
-| List of 260 object IDs (Section 6) | 259 spectra | 5 minutes |
-| Catalog values, Deep Survey (Section 7) | 80,432 galaxies, without their spectra | 2 minutes |
-| Stack (Section 8) | 8,002 spectra of 4,000 galaxies | 5 minutes |
+| Case | Starting point | Result | Time |
+|---|---|---|---|
+| 1 | Region of 0.1 degrees in radius (Section 4) | 32,890 spectra, saved to disk (0.2 GB) | 1 minute |
+| 2 | List of 276 positions (Section 5) | 317 spectra | 5 minutes |
+| 3 | List of 260 object IDs (Section 6) | 259 spectra | 6 minutes |
+| 4 | Catalog values, Deep Survey (Section 7) | 80,432 galaxies, without their spectra | 2.5 minutes |
+| | Stack (Section 8) | 8,002 spectra of 4,000 galaxies | 5.5 minutes |
 
 As explained in Section 1.2, the time depends mostly on how many files of the spectra catalog a query reads, rather than on how many spectra it returns.
 
 ### 9.1 Larger queries
 
 We can use these times to estimate how long larger queries would take.
-In our runs, a query took about 5 to 10 seconds for each file of the spectra catalog that it read: about 5 seconds when saving the spectra of the whole sample of Section 7 (440 files in 38.7 minutes), and about 9 seconds for the stack of Section 8 (33 files in about 5 minutes).
+In our runs, a query took about 5 to 10 seconds for each file of the spectra catalog that it read: about 5 seconds when saving the spectra of the whole sample of Section 7 (440 files in 38.7 minutes), and about 10 seconds for the stack of Section 8 (33 files in about 5.5 minutes).
 The time per file depends on the server, the number of Dask workers, and what the query does with each file, so these numbers are only a guide.
 
 A query whose objects are spread over the whole DR1 area, such as a list of a million positions, could need to read every file of the catalog.
@@ -743,7 +742,6 @@ for seconds_per_file in (5, 10):
     print(f"At {seconds_per_file} seconds per file, reading all of them would take about {hours:.0f} hours")
 ```
 
-For example, the full list of 15,072 lens candidates of Section 5 touches about 2,500 files, which would take about 3.5 to 7 hours.
 These are rough estimates from our measured times, not measurements.
 
 +++
@@ -762,6 +760,6 @@ These are rough estimates from our measured times, not measurements.
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** As of the date above, this notebook takes about 25 minutes to run to completion on Fornax, on a server with 61 GiB of memory ([TODO] server type and environment; re-time now that the Wide Survey section, about 4 minutes, is removed).
+**Runtime:** As of the date above, this notebook takes about 23 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) ([TODO] environment).
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
