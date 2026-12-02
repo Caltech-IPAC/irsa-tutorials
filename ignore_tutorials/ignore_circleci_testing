@@ -8,5 +8,4 @@ tutorials/techniques-and-tools/cloud-access-intro
 tutorials/euclid/euclid_clusters_tutorial.md
 # There are fsps install issues on circleCI, remove once https://github.com/Caltech-IPAC/irsa-tutorials/issues/315 is resolved
 tutorials/simulated-data/OpenUniverse2024/openuniverse2024_SED_fit.md
-# Saves about a million spectra (several GB) to local disk, beyond CircleCI resource limits
 tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra

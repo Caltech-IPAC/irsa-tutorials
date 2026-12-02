@@ -17,14 +17,19 @@ authors:
 
 +++
 
+This tutorial shows how to get the spectra of thousands of Euclid DR1 objects at once from the HATS catalog of Euclid DR1 combined 1D spectra, and how long these queries take.
+
++++
+
 ## Learning Goals
 
-By the end of this tutorial, you will:
+In this tutorial, we will:
 
-- know how to get the spectra of thousands to millions of Euclid DR1 objects in one query;
-- know how to start from catalog values, a list of positions, a list of object IDs, or a region of the sky;
-- know how long these queries take and how much disk space they use;
-- stack thousands of spectra to reveal faint emission lines.
+- Get all the spectra in a region of the sky and save them to disk.
+- Get the spectra of a list of objects, by position or by Euclid object ID.
+- Select galaxies by their catalog values and get their spectra.
+- Stack thousands of spectra to reveal faint emission lines.
+- Measure how long these queries take, and estimate how long larger ones would take.
 
 +++
 
@@ -34,47 +39,49 @@ Euclid Data Release 1 (DR1) provides more than 170 million validated 1D spectra 
 Many science cases need the spectra of a large number of objects at once, for example to stack them, to train machine-learning models, or to study a published list of objects.
 
 Getting many spectra from the original data products is difficult:
-the spectra are packed into FITS (Flexible Image Transport System) files with one spectrum per extension and many spectra per file, and the services that return individual spectra are limited to about 1,000 spectra per query.
-
-[TODO] Check the 1,000-spectra limit for the DR1 services (it was reported for Q1).
+the spectra are packed into FITS (Flexible Image Transport System) files with one spectrum per extension and many spectra per file.
+IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), reads one spectrum from these files per request, so getting many spectra means making many requests.
 
 IRSA provides the Euclid DR1 combined 1D spectra as a HATS catalog, `sir_combined_spectra`, with one spectrum per row.
 HATS (Hierarchical Adaptive Tiling Scheme) is a format that splits a catalog into Parquet files by position on the sky.
 The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library LSDB (Large Survey DataBase).
 Getting many spectra is therefore a catalog query, and the spectra can be joined to the other DR1 catalogs on `object_id`.
 For an introduction to the catalogs and the `spectrum` column, see the [Euclid DR1 HATS Catalogs introduction](1-euclid-dr1-hats-intro.md).
-This notebook uses only IRSA data, because IRSA is the NASA archive for Euclid.
+All the Euclid data in this notebook come from IRSA, the NASA archive for Euclid.
 
 How we select the spectra depends on what we start from.
-This notebook covers four cases, each with a science case from a Euclid DR1 paper:
+This notebook covers four starting points:
 
-| Case | Starting point | Science case | Section |
-|---|---|---|---|
-| 1 | Catalog values only | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026), in the Deep Survey and the Wide Survey | 4, 5 |
-| 2 | A list of positions | The strong lens candidates of Euclid Collaboration: Lines et al. (2026) | 6 |
-| 3 | A list of object IDs | The same lens candidates, by their Euclid object ID | 7 |
-| 4 | A region of the sky | All spectra in a large region | 8 |
+| Starting point | Example | Section |
+|---|---|---|
+| A region of the sky | All spectra around the planetary nebula NGC 6543 | 4 |
+| A list of positions | The strong lens candidates of Euclid Collaboration: Lines et al. (2026) | 5 |
+| A list of object IDs | The same lens candidates, by their Euclid object ID | 6 |
+| Catalog values | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026) | 7 |
 
-In Section 9, we use the spectra from Section 4 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
+In Section 8, we use the spectra from Section 7 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
 
 +++
 
-### 1.1 Duplicate Object IDs
+### 1.1 Duplicate object IDs
 
 As described in the introduction tutorial, `object_id` alone usually does not identify a unique row.
 In `sir_combined_spectra`, an object can have a red grism spectrum (`lrange` = `RGS`), a blue grism spectrum (`BGS`), or both, and can have more than one spectrum with the same `lrange`.
-The methods in Sections 4, 5, 7, and 8 return every spectrum of each selected object.
-The cross match in Section 6 is different: it returns the spectra of all objects near each position, up to a maximum number per position.
+The methods in Sections 4, 6, and 7 return every spectrum of each selected object.
+The cross match in Section 5 is different: it returns the spectra of all objects near each position, up to a maximum number per position.
 
 +++
 
 ### 1.2 Runtime
 
-Several cells in this notebook read large parts of the catalogs, and can take several minutes to run.
-They are marked in the text above them, with the time they took on Fornax.
-This notebook also saves catalogs of spectra to local disk, up to [TODO] GB in total.
+Several cells in this notebook can take several minutes to run.
+They are marked in the text above them, with the time they took on Fornax, on a server with 61 GiB of memory ([TODO] server type and environment).
+On a server with less memory, the Dask workers can run out of memory.
 
-[TODO] Give the Fornax server size used for the timings.
+Most of the time goes into reading the files of the spectra catalog.
+Each file holds tens of thousands of spectra and is read whole, even when only a few of them are needed, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
+
+This notebook also saves a catalog of spectra to local disk (about 0.2 GB, in Section 4).
 
 +++
 
@@ -130,7 +137,7 @@ spectra_catalog = lsdb.open_catalog(
 )
 ```
 
-The helper functions below do four things:
+The helper functions below do five things:
 
 - Join two catalogs on `object_id`. LSDB adds a suffix to the names of the columns that are in both catalogs (here, `object_id` and the position columns); we add it only to the second catalog's columns.
 - Keep one row per object.
@@ -154,6 +161,8 @@ logging.getLogger("tornado.application").setLevel(logging.CRITICAL)
 
 def join_on_object_id(left, right, suffix):
     """Join two catalogs on object_id, adding `suffix` to overlapping right-catalog columns."""
+    # LSDB joins the catalogs partition by partition, keeping the rows with the same object_id.
+    # With suffix_method="overlapping_columns", only the columns that are in both catalogs get a suffix.
     return left.join(
         right,
         left_on="object_id",
@@ -165,11 +174,13 @@ def join_on_object_id(left, right, suffix):
 
 def one_row_per_object(catalog):
     """Keep the first row of each object_id. All rows of an object_id are in the same partition."""
+    # Run drop_duplicates on each partition separately; no partition needs data from another.
     return catalog.map_partitions(lambda partition: partition.drop_duplicates("object_id"))
 
 
 def dask_client(catalog, max_workers=2):
     """A Dask client with a few single-threaded workers, sharing the memory equally."""
+    # No more workers than CPUs, or than partitions to work on.
     n_workers = min(max_workers, os.cpu_count(), catalog.npartitions + 1)
     # Split all the available memory between the workers. With memory_limit="auto", each worker
     # would only get the share of the memory that matches its share of the CPUs.
@@ -183,12 +194,14 @@ def dask_client(catalog, max_workers=2):
 
 def load(catalog):
     """Load a catalog query into memory."""
+    # The client is closed at the end of the `with` block, which frees the workers' memory.
     with dask_client(catalog):
         return catalog.compute()
 
 
 def save(catalog, path):
     """Save a catalog query to a local HATS catalog."""
+    # Each worker writes the partitions it computes, so the result never has to fit in memory at once.
     with dask_client(catalog):
         catalog.write_catalog(path, overwrite=True)
 
@@ -203,33 +216,246 @@ def disk_size_gb(path):
     return sum(file.stat().st_size for file in Path(path).rglob("*") if file.is_file()) / 1e9
 ```
 
-## 4. Case 1: Select by Catalog Values (Deep Survey)
+## 4. Spectra in a Region of the Sky
+
++++
+
+For all spectra in a region around one position, we use a cone search.
+Here we take every spectrum within 0.1 degrees of the planetary nebula NGC 6543, in the Euclid Deep Field North (EDF-N), and save them to disk.
+
+```{code-cell} ipython3
+ngc6543_ra, ngc6543_dec = 269.6394799, 66.6329765  # degrees
+region_spectra = spectra_catalog.cone_search(
+    ra=ngc6543_ra, dec=ngc6543_dec, radius_arcsec=0.1 * 3600
+)
+```
+
+This cell takes less than a minute to run.
+
+```{code-cell} ipython3
+%%time
+save(region_spectra, "euclid_dr1_ngc6543_spectra")
+```
+
+The saved catalog is a HATS catalog like the ones on AWS S3, so we open it with `lsdb.open_catalog`.
+Each row is one spectrum, and the `spectrum` column holds the spectrum itself as a nested table (see the introduction tutorial).
+
+```{code-cell} ipython3
+saved_region = lsdb.open_catalog("euclid_dr1_ngc6543_spectra")
+saved_region.head()
+```
+
+We count the spectra, reading only the `object_id` column.
+
+```{code-cell} ipython3
+saved_region_ids = lsdb.open_catalog("euclid_dr1_ngc6543_spectra", columns=["object_id"])
+region_ids = saved_region_ids.compute()["object_id"]
+print(f"{len(region_ids):,} spectra, {disk_size_gb('euclid_dr1_ngc6543_spectra'):.1f} GB on disk")
+```
+
+The region contains 32,890 spectra, which take 0.2 GB on disk.
+`write_catalog` also saves a margin cache, a copy of the spectra just outside each file's area of the sky, which LSDB uses for cross matches.
+
++++
+
+## 5. Spectra for a List of Positions
+
++++
+
+In this case, we start from a published list of positions.
+[Euclid Collaboration: Lines et al. (2026)](https://arxiv.org/abs/2611.15883) found 26,662 strong gravitational lens candidates in Euclid DR1 by visual inspection, and published them on Zenodo.
+A strong lens is a massive galaxy (the deflector) that bends the light of a more distant galaxy behind it into arcs or multiple images, typically within about 1 arcsecond of the deflector.
+Measuring the redshifts of the deflector and of the lensed source needs their spectra; [Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) show that this is possible with the Euclid NISP spectra.
+
+We download the catalog (about 4 MB, a zip file with the catalog and a README) and keep the grade A ("sure lens") and grade B ("probable lens") candidates.
+
+```{code-cell} ipython3
+lens_url = "https://zenodo.org/api/records/19654904/files/ECLIPSE_object_catalogue.zip/content"
+with urllib.request.urlopen(lens_url) as response:
+    with zipfile.ZipFile(io.BytesIO(response.read())) as lens_zip:
+        # Read MER_object_id as integers that can be missing ("Int64"); as floating-point numbers,
+        # the 19-digit IDs would lose their last digits.
+        lenses = pd.read_csv(
+            lens_zip.open("ECLIPSE_object_catalogue/ECLIPSE_object_catalogue.csv"),
+            dtype={"MER_object_id": "Int64"},
+        )
+
+lenses = lenses[lenses["Expert_Grade"].isin(["A", "B"])]
+print(f"{len(lenses):,} grade A and B lens candidates")
+lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
+```
+
+The lens candidates are spread over the whole DR1 area.
+To find their spectra, LSDB has to read every file of the spectra catalog that contains a lens candidate: about 2,500 files for all 15,072 candidates, which would take hours (Section 9.1).
+Here we keep the candidates within 3 degrees of a position in the Wide Survey with many of them; the same code works for the whole list, given more time.
+
+We load the positions into LSDB, keep those in the region, and cross match them against `sir_combined_spectra`.
+We use a radius of 2 arcseconds and allow up to 10 spectra per lens.
+This returns the spectra of the deflector, and of any nearby objects that the MER catalog detected separately, which can include lensed images; arcs that were not detected as separate objects have no spectrum of their own.
+
+```{code-cell} ipython3
+lens_positions = lsdb.from_dataframe(
+    lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]],
+    ra_column="RA_obj",
+    dec_column="DEC_obj",
+)
+lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=3 * 3600)
+lens_region_table = lens_region.compute()  # The positions only; this does not read the spectra.
+lens_spectra = lens_region.crossmatch(
+    spectra_catalog,
+    radius_arcsec=2,
+    n_neighbors=10,
+    suffixes=("_lens", ""),
+    suffix_method="overlapping_columns",
+)
+```
+
+This cell takes about 4 minutes to run.
+
+```{code-cell} ipython3
+%%time
+lens_spectra_table = load(lens_spectra)
+n_lenses_found = lens_spectra_table["Unique_Identifier"].nunique()
+print(
+    f"{len(lens_spectra_table):,} spectra within 2 arcsec of"
+    f" {n_lenses_found:,} of the {len(lens_region_table):,} lens candidates in the region"
+)
+```
+
+We find 317 spectra within 2 arcseconds of 275 of the 276 lens candidates in the region.
+Each row is one spectrum, with the lens candidate it was matched to (`Unique_Identifier`) and its distance from the candidate's position, in arcseconds (`_dist_arcsec`).
+
+```{code-cell} ipython3
+lens_spectra_table[["Unique_Identifier", "object_id", "lrange", "_dist_arcsec", "spectrum"]].head()
+```
+
+Not every spectrum has usable data.
+Using the `good_bins` function from Section 3, we count the spectra that have no usable wavelength bins at all.
+
+```{code-cell} ipython3
+n_good_bins = [good_bins(row["spectrum"]).sum() for _, row in lens_spectra_table.iterrows()]
+n_empty = sum(n == 0 for n in n_good_bins)
+print(f"{n_empty:,} of the {len(lens_spectra_table):,} spectra have no usable bins")
+```
+
+Of the 317 spectra, 13 have no usable bins.
+
+In Section 6.1, we look at the spectrum of one of these lens candidates that was studied in detail in a Euclid DR1 paper.
+
++++
+
+## 6. Spectra for a List of Object IDs
+
++++
+
+When the list contains Euclid object IDs, we can look them up directly, without a cross match.
+The lens catalog gives the Euclid MER `object_id` (column `MER_object_id`) of most candidates.
+`id_search` looks up the IDs in the index table that comes with the catalog collection, which records which file holds each `object_id`, and reads only those files.
+
+We look up the candidates in the same region as in Section 5.
+
+```{code-cell} ipython3
+lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to_list()
+print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
+```
+
+This cell takes about 5 minutes to run.
+LSDB prints the list of IDs it searches for, and a warning about the estimated size of the files it reads; the result itself is small.
+
+```{code-cell} ipython3
+%%time
+id_spectra_table = load(spectra_catalog.id_search(values={"object_id": lens_object_ids}))
+n_ids_found = id_spectra_table["object_id"].nunique()
+print(f"{len(id_spectra_table):,} spectra of {n_ids_found:,} lens candidates")
+```
+
+We find 259 spectra, of 259 of the 260 lens candidates in the region with a MER `object_id`.
+
+```{code-cell} ipython3
+id_spectra_table[["object_id", "lrange", "spectrum"]].head()
+```
+
+Unlike the cross match in Section 5, `id_search` returns only the spectra of the objects themselves, not of their neighbors.
+It is not faster than the cross match here (about 5 minutes, compared with about 4), because it also has to read the files of the spectra catalog that hold the objects, after first looking up the IDs in the index table.
+
+### 6.1 A known lens: PS1J1821+7130
+
+[Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) studied four strong lenses in detail with the Euclid NISP spectra.
+One of them, PS1J1821+7130 (their Sect. 2.4), is a galaxy at redshift 0.235 surrounded by an Einstein ring: the image of a more distant galaxy, stretched into a ring by the lens.
+From the Euclid spectra, they measure a redshift of 1.366 for the galaxy in the ring, from its H$\alpha$ emission line (their Table 1 and Figure 4).
+At this redshift, the H$\alpha$ line (rest-frame vacuum wavelength 6,564.6 Å) is observed at $6564.6 \times (1 + 1.366) \approx 15{,}532$ Å, in the red grism.
+
+This lens is also in the lens catalog of Section 5, as `EUCL-DR1-L015763`, with its Euclid `object_id`.
+
+```{code-cell} ipython3
+known_lens = lenses[lenses["Unique_Identifier"] == "EUCL-DR1-L015763"]
+known_lens[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id", "desi_deflector_specz"]]
+```
+
+The column `desi_deflector_specz` is the redshift of the lens galaxy measured by the DESI survey, 0.235, the same as in Bergamini et al. (2026).
+We look up the spectra of the lens galaxy by its `object_id`.
+
+```{code-cell} ipython3
+known_lens_id = int(known_lens["MER_object_id"].iloc[0])
+known_lens_spectra = spectra_catalog.id_search(values={"object_id": [known_lens_id]})
+known_lens_spectra = known_lens_spectra.compute()
+known_lens_spectra[["object_id", "lrange"]]
+```
+
+We plot the spectra, with the flux multiplied by the scale factor $10^{-16}$ (FITS keyword `FSCALE`), which the catalog's unit metadata omits, and mark the wavelength at which Bergamini et al. (2026) detect the H$\alpha$ line of the ring.
+
+```{code-cell} ipython3
+FSCALE = 1e-16
+ring_halpha = 6564.6 * (1 + 1.366)  # Angstrom
+
+fig, ax = plt.subplots(figsize=(10, 4))
+for _, row in known_lens_spectra.iterrows():
+    spectrum = row["spectrum"]
+    flux = (spectrum["signal"] * FSCALE).where(good_bins(spectrum))
+    ax.plot(spectrum["wavelength"], flux, lw=0.7, label=row["lrange"])
+ax.axvline(ring_halpha, color="gray", ls="--", label=r"Ring H$\alpha$ (Bergamini et al. 2026)")
+ax.set_xlabel("Wavelength (Angstrom)")
+ax.set_ylabel("Flux (erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
+ax.set_title("PS1J1821+7130 (EUCL-DR1-L015763)")
+ax.legend()
+plt.show()
+```
+
+The lens galaxy has a red grism spectrum only: PS1J1821+7130 is in the Wide Survey, which is observed with the red grism (Bergamini et al. 2026, Sect. 3).
+The gaps in the spectrum are wavelength bins flagged as unusable in the `mask` column, which we do not plot.
+
+The spectrum shows a strong emission line at the marked wavelength, where Bergamini et al. (2026) detect the H$\alpha$ emission of the ring in their own extraction of the Euclid data.
+The ring is close to the lens galaxy, so its light is likely included in the lens galaxy's spectrum in this catalog.
+
++++
+
+## 7. Spectra for a Catalog Selection
 
 +++
 
 When we don't start with positions or object IDs, but only know what kind of objects we want, we filter the DR1 catalogs on their columns and then join the objects that pass to their spectra.
 
-As an example, we select the high-quality galaxy sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3: 76,002 galaxies in the Euclid Deep Field North (EDF-N), which the paper uses to evaluate the performance of the redshift measurement.
+As an example, we select the high-quality galaxy sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3: 76,002 galaxies in EDF-N, which the paper uses to evaluate the performance of the redshift measurement.
 The paper uses EDF-N because, with seven red grism and three blue grism visits, it has the most complete spectral coverage of the three Euclid Deep Fields.
 
-### 4.1 The Selection Criteria
+### 7.1 The selection criteria
 
 Each criterion is a filter (a "cut") on a column of one of the DR1 catalogs.
 The catalogs come from three Euclid processing functions: MER (multi-wavelength mosaics and the catalog of the objects detected in them), SPE (spectroscopic measurements, such as redshifts and emission lines), and SIR (the NISP spectra).
-The table below lists the criteria of Sect. 4.3 of the paper, with the paper's reason for each.
+The table below lists the criteria of Sect. 4.3 of the paper, with the reason for each.
 The two criteria marked "this notebook" are not stated in Sect. 4.3; they are how we implement the paper's selection.
 
 | Catalog | Criterion | Reason |
 |---|---|---|
-| `spectro_z_spe_quality_deep` | `spe_n_dith_med >= 15`, `spe_npix >= 800` | "To ensure complete spectra built from a sufficient number of individual visits" |
-| `mer_catalogue_deep_survey` | `point_like_prob < 0.05`, `spurious_prob < 0.5`, `kron_radius < 50` | Criteria of the Galaxy Clustering Science Working Group, to exclude point-like objects (mainly stars), large objects ("for which the redshift is unlikely to be actually greater than 0.85"), and objects "whose reality is uncertain". `kron_radius` is in pixels ([MER catalog description](https://euclid.esac.esa.int/dr/dr1/dpdd/merdpd/dpcards/mer_finalcatalog.html)). |
-| `spectro_z_spe_galaxy_candidates_deep` | `spe_rank == 0` (this notebook) | The pipeline's best redshift solution for each galaxy, as in the paper's example query (Appendix C) |
-| | `0.85 <= spe_z <= 1.85` | "To ensure that the H$\alpha$ line is detected in the RGS [red grism] spectrum" |
-| | `spe_z_prob > 0.94`, `spe_z_rel > 0.05` | "To further improve the results"; excluding small values of `spe_z_rel` "allows the exclusion of a small fraction of wrong redshifts without losing the correct ones" |
+| `spectro_z_spe_quality_deep` | `spe_n_dith_med >= 15`, `spe_npix >= 800` | Complete spectra, built from enough visits |
+| `mer_catalogue_deep_survey` | `point_like_prob < 0.05`, `spurious_prob < 0.5`, `kron_radius < 50` | Exclude point-like objects (mainly stars), objects that may not be real, and large objects, which are unlikely to be at redshift above 0.85. `kron_radius` is in pixels ([MER catalog description](https://euclid.esac.esa.int/dr/dr1/dpdd/merdpd/dpcards/mer_finalcatalog.html)). |
+| `spectro_z_spe_galaxy_candidates_deep` | `spe_rank == 0` (this notebook) | The best redshift solution for each galaxy, as in the paper's example query (Appendix C) |
+| | `0.85 <= spe_z <= 1.85` | The H$\alpha$ line falls in the red grism spectrum |
+| | `spe_z_prob > 0.94`, `spe_z_rel > 0.05` | Exclude unreliable redshifts |
 | `spectro_line_features_spe_line_features_deep` | H$\alpha$ line, `spe_rank == 0` (this notebook) | The H$\alpha$ measurement for the same (best) redshift solution |
-| | `spe_line_flux_gf > 1.5e-16` | An H$\alpha$ flux above $1.5 \times 10^{-16}$ erg s$^{-1}$ cm$^{-2}$, "to ensure completeness at the level of $2 \times 10^{-16}$" |
-| | `spe_line_snr_gf > 0` | To discard "low-quality flux measurements" |
-| | Last digit of `spe_line_qual_gf` is 2 or 3 | "Measurements made on either the RGS or combined between the two grisms" |
+| | `spe_line_flux_gf > 1.5e-16` | A bright H$\alpha$ line, above $1.5 \times 10^{-16}$ erg s$^{-1}$ cm$^{-2}$ |
+| | `spe_line_snr_gf > 0` | Exclude low-quality flux measurements |
+| | Last digit of `spe_line_qual_gf` is 2 or 3 | Measured in the red grism, or in both grisms combined |
 
 The lines catalog has one row per line, redshift solution, and grism.
 The quality flag `spe_line_qual_gf` has three digits, defined in Appendix D of the paper: the first gives the fitting method, the second the quality of the measurement, and the last the grism (1: blue, 2: red, 3: both combined).
@@ -239,7 +465,7 @@ The paper selects on the grism and on `spe_line_snr_gf > 0`, not on the quality 
 
 +++
 
-### 4.2 Open the Catalogs with the Criteria
+### 7.2 Open the catalogs with the criteria
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true.
 LSDB then applies them while it reads the Parquet files, so it reads and keeps only the rows that pass, instead of loading every row and filtering afterwards.
@@ -284,18 +510,17 @@ galaxies = lsdb.open_catalog(
 # H-alpha line: bright, detected, and measured in the red grism (last flag digit 2)
 # or in both grisms combined (last flag digit 3).
 red_or_combined_flags = [flag for flag in range(100, 400) if flag % 10 in (2, 3)]
-halpha_filters = [
-    ["spe_rank", "==", 0],
-    ["spe_line_name", "==", "Halpha"],
-    ["spe_line_flux_gf", ">", 1.5e-16],
-    ["spe_line_snr_gf", ">", 0],
-    ["spe_line_qual_gf", "in", red_or_combined_flags],
-]
 halpha = lsdb.open_catalog(
     collection_uri("spectro_line_features_spe_line_features_deep"),
     columns=["object_id"],
     search_filter=edfn,
-    filters=halpha_filters,
+    filters=[
+        ["spe_rank", "==", 0],
+        ["spe_line_name", "==", "Halpha"],
+        ["spe_line_flux_gf", ">", 1.5e-16],
+        ["spe_line_snr_gf", ">", 0],
+        ["spe_line_qual_gf", "in", red_or_combined_flags],
+    ],
 )
 ```
 
@@ -303,7 +528,7 @@ These cells run quickly, because LSDB does not read any data yet: it only record
 
 +++
 
-### 4.3 Combine the Criteria
+### 7.3 Combine the criteria
 
 Every Euclid DR1 HATS catalog is partitioned using coordinates calculated from `object_id`, so an object falls in the same part of the sky in every catalog, and LSDB can join the catalogs partition by partition.
 
@@ -321,10 +546,10 @@ deep_spectra = join_on_object_id(deep_sample, spectra_catalog, "_spectra")
 
 For each join, LSDB prints a table of the columns it renamed because they are in both catalogs (`object_id` and the two position columns); this is expected.
 
-### 4.4 Count the Galaxies
+### 7.4 Count the galaxies
 
 First we load only the sample itself, without the spectra, to compare it with the paper.
-This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 2 minutes on a Fornax server with 61 GiB of memory.
+This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 2 minutes.
 
 ```{code-cell} ipython3
 %%time
@@ -335,281 +560,28 @@ print(f"{len(deep_sample_table):,} galaxies (Euclid Collaboration: Le Brun et al
 We find 80,432 galaxies, about 6% more than the paper's 76,002.
 The paper does not give every detail of its selection (for example, the exact data version), so a small difference is expected.
 
-These galaxies have 159,720 spectra (about two per galaxy: red grism and blue grism), which take 0.7 GB on disk.
-Loading all of them takes about 40 minutes on a Fornax server with 61 GiB of memory, because each file of the spectra catalog holds tens of thousands of spectra and is read whole, even when only a few of them belong to the sample.
-In Section 9 we therefore load the spectra of only part of the sample.
+```{code-cell} ipython3
+deep_sample_table[["object_id", "spe_z"]].head()
+```
+
+These galaxies have 159,720 spectra (about two per galaxy: red grism and blue grism), in 440 files of the spectra catalog.
+In a test run, saving all of them to disk took about 40 minutes, and they took 0.7 GB.
+In Section 8 we therefore load the spectra of only part of the sample.
 
 +++
 
-## 5. Case 1 at Scale: The Wide Survey
-
-+++
-
-The Wide Survey covers about 1,900 square degrees in DR1 ([Pérez-Couto et al. 2026](https://arxiv.org/abs/2611.36036)), and its galaxies at $0.85 \le z \le 1.85$ with a bright H$\alpha$ line are the cosmology target sample of Euclid (Euclid Collaboration: Le Brun et al. 2026, Sect. 4.3).
-In Sect. 5.1, the paper builds a high-quality sample with "the same criteria on all parameters but `spe_z_prob`" as in Section 4, but requiring only 300 valid pixels and a median of more than three dithers.
-The paper applies these criteria to single visits of the EDF-N, which have the same exposure setup as the Wide Survey; here we apply them to the Wide Survey catalogs.
-
-To keep the run time reasonable, we read only a region of the Wide Survey, with a cone search.
-As in Section 4, we pass the criteria to `lsdb.open_catalog` as `filters`.
-
-[TODO] Choose the center and radius so that the region contains about one million spectra.
-
-```{code-cell} ipython3
-# [TODO] Center and radius of the Wide Survey region.
-wide_region = lsdb.ConeSearch(ra=69.316, dec=-47.252, radius_arcsec=5 * 3600)
-
-
-def open_wide(name, columns, filters):
-    """Open a Wide Survey catalog in the region, with the given columns and filters."""
-    return lsdb.open_catalog(
-        collection_uri(name), columns=columns, search_filter=wide_region, filters=filters
-    )
-
-
-# Redshift: the best solution, in the H-alpha range, with high reliability
-# (no spe_z_prob criterion).
-wide_galaxies = open_wide(
-    "spectro_z_spe_galaxy_candidates_wide_survey",
-    ["object_id", "spe_z"],
-    [["spe_rank", "==", 0], ["spe_z", ">=", 0.85], ["spe_z", "<=", 1.85], ["spe_z_rel", ">", 0.05]],
-)
-# Spectrum quality, relaxed for the Wide Survey.
-wide_quality = open_wide(
-    "spectro_z_spe_quality_wide_survey",
-    ["object_id"],
-    [["spe_n_dith_med", ">", 3], ["spe_npix", ">=", 300]],
-)
-# Object properties, as in Section 4.
-wide_mer = open_wide(
-    "mer_catalogue_wide_survey",
-    ["object_id"],
-    [["point_like_prob", "<", 0.05], ["spurious_prob", "<", 0.5], ["kron_radius", "<", 50]],
-)
-# H-alpha line, as in Section 4.
-wide_halpha = open_wide(
-    "spectro_line_features_spe_line_features_wide_survey", ["object_id"], halpha_filters
-)
-
-wide_sample = join_on_object_id(wide_galaxies, wide_quality, "_quality")
-wide_sample = join_on_object_id(wide_sample, wide_mer, "_mer")
-wide_sample = one_row_per_object(join_on_object_id(wide_sample, wide_halpha, "_halpha"))
-wide_spectra = join_on_object_id(wide_sample, spectra_catalog, "_spectra")
-```
-
-We count the galaxies in the region, without their spectra, as in Section 4.4.
-This cell takes about 4 minutes to run on a Fornax server with 61 GiB of memory.
-
-```{code-cell} ipython3
-%%time
-wide_sample_table = load(wide_sample)
-print(f"{len(wide_sample_table):,} galaxies in the region")
-```
-
-The region contains 221,140 galaxies of the high-quality sample.
-Their spectra are the query `wide_spectra` defined above.
-We do not load them here: their spectra are spread over about 400 files of the spectra catalog, and in Section 4.4, loading spectra from 440 files took about 40 minutes.
-To load or save them, run `load(wide_spectra)` or `save(wide_spectra, "euclid_dr1_wide_galaxy_spectra")`; Section 8 shows how to save spectra to disk on a smaller region.
-
-+++
-
-## 6. Case 2: A List of Positions (Strong Lens Candidates)
-
-+++
-
-In this case, we start from a published list of positions.
-[Euclid Collaboration: Lines et al. (2026)](https://arxiv.org/abs/2611.15883) found 26,662 strong gravitational lens candidates in Euclid DR1 by visual inspection, and published them on Zenodo.
-A strong lens is a massive galaxy (the deflector) that bends the light of a more distant galaxy behind it into arcs or multiple images, typically within about 1 arcsecond of the deflector.
-Measuring the redshifts of the deflector and of the lensed source needs their spectra; [Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) show that this is possible with the Euclid NISP spectra.
-
-We download the catalog (about 4 MB, a zip file with the catalog and a README) and keep the grade A ("sure lens") and grade B ("probable lens") candidates.
-
-```{code-cell} ipython3
-lens_url = "https://zenodo.org/api/records/19654904/files/ECLIPSE_object_catalogue.zip/content"
-with urllib.request.urlopen(lens_url) as response:
-    with zipfile.ZipFile(io.BytesIO(response.read())) as lens_zip:
-        # Read MER_object_id as integers that can be missing ("Int64"); as floating-point numbers,
-        # the 19-digit IDs would lose their last digits.
-        lenses = pd.read_csv(
-            lens_zip.open("ECLIPSE_object_catalogue/ECLIPSE_object_catalogue.csv"),
-            dtype={"MER_object_id": "Int64"},
-        )
-
-lenses = lenses[lenses["Expert_Grade"].isin(["A", "B"])]
-print(f"{len(lenses):,} grade A and B lens candidates")
-lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
-```
-
-The lens candidates are spread over the whole DR1 area.
-To find their spectra, LSDB has to read every file of the spectra catalog that contains a lens candidate, and each file holds tens of thousands of spectra.
-For all 15,072 candidates, that is about 2,500 files, which would take hours.
-Here we keep the candidates within 3 degrees of a position in the Wide Survey with many of them; the same code works for the whole list, given more time.
-
-We load the positions into LSDB, keep those in the region, and cross match them against `sir_combined_spectra`.
-We use a radius of 2 arcseconds and allow up to 10 spectra per lens.
-This returns the spectra of the deflector, and of any nearby objects that the MER catalog detected separately, which can include lensed images; arcs that were not detected as separate objects have no spectrum of their own.
-
-```{code-cell} ipython3
-lens_positions = lsdb.from_dataframe(
-    lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]],
-    ra_column="RA_obj",
-    dec_column="DEC_obj",
-)
-lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=3 * 3600)
-lens_region_table = lens_region.compute()  # The positions only; this does not read the spectra.
-lens_spectra = lens_region.crossmatch(
-    spectra_catalog, radius_arcsec=2, n_neighbors=10, suffixes=("_lens", "")
-)
-```
-
-This cell takes about 4 minutes to run on a Fornax server with 61 GiB of memory.
-
-```{code-cell} ipython3
-%%time
-lens_spectra_table = load(lens_spectra)
-n_lenses_found = lens_spectra_table["Unique_Identifier_lens"].nunique()
-print(
-    f"{len(lens_spectra_table):,} spectra within 2 arcsec of"
-    f" {n_lenses_found:,} of the {len(lens_region_table):,} lens candidates in the region"
-)
-```
-
-We find 317 spectra within 2 arcseconds of 275 of the 276 lens candidates in the region.
-
-Not every spectrum has usable data.
-Using the `good_bins` function from Section 3, we count the spectra that have no usable wavelength bins at all.
-
-```{code-cell} ipython3
-n_good_bins = [good_bins(row["spectrum"]).sum() for _, row in lens_spectra_table.iterrows()]
-n_empty = sum(n == 0 for n in n_good_bins)
-print(f"{n_empty:,} of the {len(lens_spectra_table):,} spectra have no usable bins")
-```
-
-[TODO] Give the number of spectra with no usable bins.
-
-In Section 7.1, we look at the spectrum of one of these lens candidates that was studied in detail in a Euclid DR1 paper.
-
-+++
-
-## 7. Case 3: A List of Object IDs
-
-+++
-
-When the list contains Euclid object IDs, we can look them up directly, without a cross match.
-The lens catalog gives the Euclid MER `object_id` (column `MER_object_id`) of most candidates.
-`id_search` looks up the IDs in the index table that comes with the catalog collection, which records which file holds each `object_id`, and reads only those files.
-
-We look up the candidates in the same region as in Section 6.
-
-```{code-cell} ipython3
-lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to_list()
-print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
-```
-
-This cell takes [TODO] minutes to run.
-
-```{code-cell} ipython3
-%%time
-id_spectra_table = load(spectra_catalog.id_search(values={"object_id": lens_object_ids}))
-n_ids_found = id_spectra_table["object_id"].nunique()
-print(f"{len(id_spectra_table):,} spectra of {n_ids_found:,} lens candidates")
-```
-
-Unlike the cross match in Section 6, `id_search` returns only the spectra of the objects themselves, not of their neighbors.
-
-[TODO] Compare the time with Section 6.
-
-### 7.1 A Known Lens: PS1J1821+7130
-
-[Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) studied four strong lenses in detail with the Euclid NISP spectra.
-One of them, PS1J1821+7130 (their Sect. 2.4), is a galaxy at redshift 0.235 surrounded by an Einstein ring: the image of a more distant galaxy, stretched into a ring by the lens.
-From the Euclid spectra, they measure a redshift of 1.366 for the galaxy in the ring, from its H$\alpha$ emission line (their Table 1 and Figure 4).
-At this redshift, the H$\alpha$ line (rest-frame vacuum wavelength 6,564.6 Å) is observed at $6564.6 \times (1 + 1.366) \approx 15{,}532$ Å, in the red grism.
-
-This lens is also in the lens catalog of Section 6, as `EUCL-DR1-L015763`, with its Euclid `object_id`.
-
-```{code-cell} ipython3
-known_lens = lenses[lenses["Unique_Identifier"] == "EUCL-DR1-L015763"]
-lens_columns = ["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]
-known_lens[lens_columns + ["desi_deflector_specz"]]
-```
-
-The column `desi_deflector_specz` is the redshift of the lens galaxy measured by the DESI survey, 0.235, the same as in Bergamini et al. (2026).
-We look up the spectra of the lens galaxy by its `object_id`.
-
-```{code-cell} ipython3
-known_lens_id = int(known_lens["MER_object_id"].iloc[0])
-known_lens_spectra = spectra_catalog.id_search(values={"object_id": [known_lens_id]})
-known_lens_spectra = known_lens_spectra.compute()
-known_lens_spectra[["object_id", "lrange"]]
-```
-
-We plot the spectra, with the flux multiplied by the scale factor $10^{-16}$ (FITS keyword `FSCALE`), which the catalog's unit metadata omits, and mark the wavelength at which Bergamini et al. (2026) detect the H$\alpha$ line of the ring.
-
-```{code-cell} ipython3
-FSCALE = 1e-16
-ring_halpha = 6564.6 * (1 + 1.366)  # Angstrom
-
-fig, ax = plt.subplots(figsize=(10, 4))
-for _, row in known_lens_spectra.iterrows():
-    spectrum = row["spectrum"]
-    flux = (spectrum["signal"] * FSCALE).where(good_bins(spectrum))
-    ax.plot(spectrum["wavelength"], flux, lw=0.7, label=row["lrange"])
-ax.axvline(ring_halpha, color="gray", ls="--", label=r"Ring H$\alpha$ (Bergamini et al. 2026)")
-ax.set_xlabel("Wavelength (Angstrom)")
-ax.set_ylabel("Flux (erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
-ax.set_title("PS1J1821+7130 (EUCL-DR1-L015763)")
-ax.legend()
-plt.show()
-```
-
-The spectrum of the lens galaxy shows a strong emission line at the marked wavelength, where Bergamini et al. (2026) detect the H$\alpha$ emission of the ring in their own extraction of the Euclid data.
-The ring is close to the lens galaxy, so its light is likely included in the lens galaxy's spectrum in this catalog.
-
-[TODO] Check this description against the plot.
-
-[TODO] Alternative science case: the 13,122 white dwarfs of Pérez-Couto et al. (2026), whose catalog at the CDS includes the Euclid `object_id`, once it is available.
-
-+++
-
-## 8. Case 4: A Region of the Sky
-
-+++
-
-For all spectra in a region around one position, we use a cone search.
-Here we take every spectrum within 0.1 degrees of the planetary nebula NGC 6543, in EDF-N, and save them to disk.
-
-```{code-cell} ipython3
-ngc6543_ra, ngc6543_dec = 269.6394799, 66.6329765  # degrees
-region_spectra = spectra_catalog.cone_search(
-    ra=ngc6543_ra, dec=ngc6543_dec, radius_arcsec=0.1 * 3600
-)
-```
-
-This cell takes [TODO] minutes to run.
-
-```{code-cell} ipython3
-%%time
-save(region_spectra, "euclid_dr1_ngc6543_spectra")
-```
-
-```{code-cell} ipython3
-saved_region_ids = lsdb.open_catalog("euclid_dr1_ngc6543_spectra", columns=["object_id"])
-region_ids = saved_region_ids.compute()["object_id"]
-print(f"{len(region_ids):,} spectra, {disk_size_gb('euclid_dr1_ngc6543_spectra'):.1f} GB on disk")
-```
-
-## 9. A Stacked Spectrum Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026)
+## 8. Stack Thousands of Spectra
 
 +++
 
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that no single spectrum shows.
 
-Figure 4 of Euclid Collaboration: Le Brun et al. (2026) shows stacked spectra of 4,000 randomly chosen galaxies from their sample (Section 4), made with the Euclid stacking code SpectraPyle ([Euclid Collaboration: Quai et al. 2026](https://arxiv.org/abs/2509.16120)).
+Figure 4 of Euclid Collaboration: Le Brun et al. (2026) shows stacked spectra of 4,000 randomly chosen galaxies from their sample (Section 7), made with the Euclid stacking code SpectraPyle ([Euclid Collaboration: Quai et al. 2026](https://arxiv.org/abs/2509.16120)).
 The paper splits the 4,000 galaxies into four groups by how confident volunteers were in each redshift after looking at the spectra.
 Those grades are not public, so here we make a single stack of 4,000 galaxies from our sample.
 
-As explained in Section 4.4, loading the spectra of the whole sample takes a long time.
+As explained in Section 7.4, loading the spectra of the whole sample takes a long time.
 A stack does not need galaxies from the whole field, so we take the galaxies of the sample in a small part of EDF-N, whose spectra are in only a few files of the spectra catalog, and choose 4,000 of them at random.
 
 We follow the paper's recipe:
@@ -622,22 +594,28 @@ We follow the paper's recipe:
 
 First we load the spectra of the sample galaxies within 0.6 degrees of the center of EDF-N.
 This region contains 4,399 galaxies of the sample, whose spectra are in 33 files of the spectra catalog (compared with 440 files for the whole sample).
-This cell takes about 4 minutes to run on a Fornax server with 61 GiB of memory.
+This cell takes about 5 minutes to run.
 
 ```{code-cell} ipython3
 %%time
 stack_region = deep_spectra.cone_search(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.6 * 3600)
-region_spectra_table = load(stack_region)
-print(f"{region_spectra_table['object_id'].nunique():,} galaxies in the region")
+stack_region_table = load(stack_region)
+print(f"{stack_region_table['object_id'].nunique():,} galaxies in the region")
+```
+
+Each row is one spectrum, with the redshift `spe_z` of its galaxy.
+
+```{code-cell} ipython3
+stack_region_table[["object_id", "spe_z", "lrange", "spectrum"]].head()
 ```
 
 Then we choose 4,000 of these galaxies at random, and keep their spectra.
 
 ```{code-cell} ipython3
 rng = np.random.default_rng(seed=0)
-region_ids = region_spectra_table["object_id"].unique()
-stack_ids = rng.choice(region_ids, size=min(4000, len(region_ids)), replace=False)
-stack_spectra = region_spectra_table[region_spectra_table["object_id"].isin(stack_ids)]
+stack_region_ids = stack_region_table["object_id"].unique()
+stack_ids = rng.choice(stack_region_ids, size=min(4000, len(stack_region_ids)), replace=False)
+stack_spectra = stack_region_table[stack_region_table["object_id"].isin(stack_ids)]
 print(f"{len(stack_spectra):,} spectra of {stack_spectra['object_id'].nunique():,} galaxies")
 ```
 
@@ -654,6 +632,7 @@ def normalized_spectrum(spectrum):
     good = good_bins(spectrum)
     wavelength = spectrum["wavelength"][good].to_numpy()
     flux = spectrum["signal"][good].to_numpy()
+    # Spectra without usable bins, or with a median flux that is not positive, can't be normalized.
     median = np.median(flux) if flux.size else 0
     if median <= 0:
         return None, None
@@ -662,6 +641,7 @@ def normalized_spectrum(spectrum):
 
 def resample(wavelength, flux, grid):
     """Flux on a wavelength grid, NaN outside the spectrum's range."""
+    # Linear interpolation; NaN where the grid is outside the spectrum, so those bins don't count.
     return np.interp(grid, wavelength, flux, left=np.nan, right=np.nan)
 ```
 
@@ -675,8 +655,11 @@ for i, (_, row) in enumerate(stack_spectra.iterrows()):
     if wavelength is not None:
         resampled[i] = resample(wavelength / (1 + row["spe_z"]), flux, rest_grid)
 
-stack = np.nanmedian(resampled, axis=0)
+# Take the median only at wavelengths covered by at least one spectrum.
 n_contributing = np.sum(~np.isnan(resampled), axis=0)
+covered = n_contributing > 0
+stack = np.full(rest_grid.size, np.nan)
+stack[covered] = np.nanmedian(resampled[:, covered], axis=0)
 ```
 
 As in the paper's figure, the top panel shows how many spectra contribute at each wavelength, and the bottom panel shows the stacked spectrum, with the emission lines that the paper identifies in its stacks.
@@ -727,19 +710,41 @@ From its visual inspection, the paper finds that about 80% of the redshifts in i
 
 +++
 
-## 10. Summary
+## 9. Summary
 
 +++
 
-[TODO] Fill in from the timings above.
+The table below summarizes the queries of this notebook, with their run times.
 
-| Case | Starting point | Spectra | Time | Size on disk |
-|---|---|---|---|---|
-| 1 | Catalog values, Deep Survey (Section 4) | | | |
-| 1 | Catalog values, Wide Survey region (Section 5) | | | |
-| 2 | List of positions (Section 6) | | | |
-| 3 | List of object IDs (Section 7) | | | |
-| 4 | Region of the sky (Section 8) | | | |
+| Starting point | Result | Time |
+|---|---|---|
+| Region of 0.1 degrees in radius (Section 4) | 32,890 spectra, saved to disk (0.2 GB) | Less than 1 minute |
+| List of 276 positions (Section 5) | 317 spectra | 4 minutes |
+| List of 260 object IDs (Section 6) | 259 spectra | 5 minutes |
+| Catalog values, Deep Survey (Section 7) | 80,432 galaxies, without their spectra | 2 minutes |
+| Stack (Section 8) | 8,002 spectra of 4,000 galaxies | 5 minutes |
+
+As explained in Section 1.2, the time depends mostly on how many files of the spectra catalog a query reads, rather than on how many spectra it returns.
+
+### 9.1 Larger queries
+
+We can use these times to estimate how long larger queries would take.
+In our runs, a query took about 5 to 10 seconds for each file of the spectra catalog that it read: about 5 seconds when saving the spectra of the whole sample of Section 7 (440 files in 38.7 minutes), and about 9 seconds for the stack of Section 8 (33 files in about 5 minutes).
+The time per file depends on the server, the number of Dask workers, and what the query does with each file, so these numbers are only a guide.
+
+A query whose objects are spread over the whole DR1 area, such as a list of a million positions, could need to read every file of the catalog.
+The number of files is known without reading any data:
+
+```{code-cell} ipython3
+n_files = spectra_catalog.npartitions
+print(f"{n_files:,} files in the spectra catalog")
+for seconds_per_file in (5, 10):
+    hours = n_files * seconds_per_file / 3600
+    print(f"At {seconds_per_file} seconds per file, reading all of them would take about {hours:.0f} hours")
+```
+
+For example, the full list of 15,072 lens candidates of Section 5 touches about 2,500 files, which would take about 3.5 to 7 hours.
+These are rough estimates from our measured times, not measurements.
 
 +++
 
@@ -750,14 +755,13 @@ From its visual inspection, the paper finds that about 80% of the redshifts in i
 - Euclid Collaboration: Lines et al. 2026, *Euclid Data Release 1 (DR1). Euclid Lens Identification Pipeline and Scientific Exploration (ECLIPSE) A: Strong lens catalogue overview*, [arXiv:2611.15883](https://arxiv.org/abs/2611.15883); catalog on [Zenodo](https://doi.org/10.5281/zenodo.19654904)
 - Euclid Collaboration: Bergamini et al. 2026, *Euclid Data Release 1 (DR1). NISP spectroscopy of gravitational arcs and multiple images*, [arXiv:2611.15891](https://arxiv.org/abs/2611.15891)
 - Euclid Collaboration: Quai et al. 2026, *Euclid preparation. Predicting star-forming galaxy scaling relations with the spectral stacking code SpectraPyle*, [arXiv:2509.16120](https://arxiv.org/abs/2509.16120)
-- Pérez-Couto et al. 2026, *Euclid: Data Release 1 (DR1) -- A deep near-infrared search for low-mass and substellar companions to white dwarfs*, [arXiv:2611.36036](https://arxiv.org/abs/2611.36036)
 
-## About This Notebook
+## About this notebook
 
 **Updated:** 2026-12-01
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** [TODO] As of the date above, this notebook takes about N minutes to run to completion on Fornax (server size, environment).
+**Runtime:** As of the date above, this notebook takes about 25 minutes to run to completion on Fornax, on a server with 61 GiB of memory ([TODO] server type and environment; re-time now that the Wide Survey section, about 4 minutes, is removed).
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
