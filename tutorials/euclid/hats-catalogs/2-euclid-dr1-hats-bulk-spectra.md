@@ -25,7 +25,8 @@ This tutorial shows how to get the spectra of thousands of Euclid DR1 objects at
 
 In this tutorial, we will:
 
-- Get the spectra of all objects in a region of the sky, save them to disk, and compare the time with getting them one at a time.
+- Compare the time to get many spectra from the HATS catalog with the time to get them from IRSA's spectrumDM service, one request per spectrum, and see when each is faster.
+- Get the spectra of all objects in a region of the sky, and save them to disk.
 - Get the spectra of a list of objects, from their positions or from their Euclid object IDs.
 - Get the spectra of objects selected by their properties in other DR1 catalogs, such as redshift and emission-line flux.
 - Stack thousands of spectra to reveal faint emission lines.
@@ -54,12 +55,13 @@ This notebook covers four starting points:
 
 | Case | Starting point | Example | Section |
 |---|---|---|---|
-| 1 | A region of the sky | All spectra around the planetary nebula NGC 6543 | 4 |
-| 2 | A list of positions | The strong lens candidates of Euclid Collaboration: Lines et al. (2026) | 5 |
-| 3 | A list of object IDs | The same lens candidates, by their Euclid object ID | 6 |
-| 4 | Properties of the objects, from other DR1 catalogs | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026) | 7 |
+| 1 | A region of the sky | All spectra around the planetary nebula NGC 6543 | 5 |
+| 2 | A list of positions | The strong lens candidates of Euclid Collaboration: Lines et al. (2026) | 6 |
+| 3 | A list of object IDs | The same lens candidates, by their Euclid object ID | 7 |
+| 4 | Properties of the objects, from other DR1 catalogs | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026) | 8 |
 
-In Section 8, we use the spectra from Section 7 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
+Before the cases, Section 4 measures how long spectrumDM takes per spectrum, so that each case can compare the two ways.
+In Section 9, we use the spectra from Section 8 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
 
 +++
 
@@ -79,7 +81,7 @@ On a server with less memory, the Dask workers can run out of memory.
 Most of the time goes into reading the files of the spectra catalog.
 Each file holds tens of thousands of spectra and is read whole, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
 
-This notebook saves a catalog of spectra to local disk (about 0.2 GB, in Section 4).
+This notebook saves a catalog of spectra to local disk (about 0.2 GB, in Section 5).
 
 +++
 
@@ -101,6 +103,7 @@ import time  # Time the spectrumDM requests
 import urllib.request  # Download the lens catalog from Zenodo
 import warnings
 import zipfile  # Read the lens catalog from Zenodo
+from concurrent.futures import ThreadPoolExecutor  # Send spectrumDM requests in parallel
 from pathlib import Path  # Size of the saved catalogs
 
 import lsdb  # Query HATS catalogs
@@ -140,10 +143,10 @@ spectra_catalog = lsdb.open_catalog(
 
 The helper functions below do five things:
 
-- Join two catalogs on `object_id`, to combine columns or criteria from different catalogs (Section 7).
+- Join two catalogs on `object_id`, to combine columns or criteria from different catalogs (Section 8).
   Both catalogs have the columns `object_id`, `ra_from_object_id`, and `dec_from_object_id`, with the same values for a matched row, and LSDB needs the two copies to have different names.
   We keep the names of the first catalog (the one we join to) and add a suffix, such as `_quality`, to the names of the second.
-- Keep one row per object, for a join that returns the same object more than once (Section 7.3).
+- Keep one row per object, for a join that returns the same object more than once (Section 8.3).
 - Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on a few workers, with the memory of the machine shared between them. A link to the Dask dashboard, where you can follow the progress, is printed when the client starts.
 - Find the usable wavelength bins of a spectrum.
   The `mask` column of a spectrum is a set of quality flags for each bin.
@@ -219,7 +222,80 @@ def disk_size_gb(path):
     return sum(file.stat().st_size for file in Path(path).rglob("*") if file.is_file()) / 1e9
 ```
 
-## 4. Case 1: Spectra in a Region of the Sky
+## 4. Two Ways to Get Many Spectra
+
++++
+
+Before the four cases, we measure how long IRSA's spectrumDM service takes to return a spectrum, so that each case can compare it with the HATS query.
+The two ways scale differently:
+
+- spectrumDM returns one spectrum per request, so its time grows with the number of spectra.
+- LSDB reads whole files of the HATS catalog, so its time grows with the number of files that a query reads, however few spectra it keeps from each file.
+
+The number of files and the number of spectra are in the catalog's metadata, so we get them without reading any data.
+
+```{code-cell} ipython3
+n_files = spectra_catalog.npartitions
+n_spectra = spectra_catalog.hc_structure.catalog_info.total_rows
+print(f"{n_spectra:,} spectra in {n_files:,} files: about {n_spectra / n_files:,.0f} spectra per file")
+```
+
+To time spectrumDM, we take 90 spectra from IRSA's association table, which gives the file and HDU of each spectrum, and read them the way the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) does, with one request per spectrum.
+We read 10 of them one request at a time, and the other 80 with 16 requests at a time, as a script that gets many spectra would.
+
+[TODO] Check with the spectrumDM team that it is OK for every user of this notebook to send 16 requests at a time.
+
+```{code-cell} ipython3
+SPECTRUMDM_URL = "https://irsacloud.ipac.caltech.edu/api/spectrumdm/convert/"
+N_PARALLEL = 16  # spectrumDM requests at a time
+
+query = "SELECT TOP 90 objectid, path, hdu FROM euclid.objectid_spectrafile_association_dr1"
+spectrum_files = Irsa.query_tap(query).to_table()
+
+
+def read_spectrum(path, hdu):
+    """Read one spectrum with one spectrumDM request."""
+    return QTable.read(f"{SPECTRUMDM_URL}{path}?dataset_id=euclid_combspec_dr1&hdu={hdu}")
+
+
+def seconds_per_spectrum(files, n_parallel):
+    """Average time per spectrum to read the spectra in `files`, with n_parallel requests at a time."""
+    start = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=n_parallel) as pool:
+        list(pool.map(read_spectrum, files["path"], files["hdu"]))
+    return (time.perf_counter() - start) / len(files)
+
+
+# The files use deprecated unit names, and a request can take longer than astropy's default timeout.
+with warnings.catch_warnings(), conf.set_temp("remote_timeout", 120):
+    warnings.simplefilter("ignore", UnitsWarning)
+    seconds_one = seconds_per_spectrum(spectrum_files[:10], n_parallel=1)
+    seconds_parallel = seconds_per_spectrum(spectrum_files[10:], n_parallel=N_PARALLEL)
+print(f"spectrumDM, one request at a time: {seconds_one:.2f} seconds per spectrum")
+print(f"spectrumDM, {N_PARALLEL} requests at a time: {seconds_parallel:.2f} seconds per spectrum")
+```
+
+When we ran this notebook, spectrumDM took about 1.5 seconds per spectrum one request at a time, and about 0.17 seconds per spectrum with 16 requests at a time.
+LSDB, with the 2 Dask workers that this notebook uses, took about 5 to 10 seconds for each file it read (Section 10.1).
+So LSDB is faster when a query keeps more than a few dozen spectra from each file it reads, and spectrumDM with parallel requests is faster for a few hundred spectra spread over many files.
+
+The function below uses the measured times to estimate how long spectrumDM would take for the spectra of each case.
+
+```{code-cell} ipython3
+def duration(seconds):
+    """A duration as text, in the largest unit that it is at least one of."""
+    for unit, size in (("days", 86400), ("hours", 3600), ("minutes", 60)):
+        if seconds >= size:
+            return f"{seconds / size:.1f} {unit}"
+    return f"{seconds:.0f} seconds"
+
+
+def spectrumdm_estimate(n_spectra):
+    """Print how long spectrumDM would take for n_spectra spectra, from the times measured above."""
+    print(f"spectrumDM, {n_spectra:,} spectra: about {duration(n_spectra * seconds_one)} one request at a time, or {duration(n_spectra * seconds_parallel)} with {N_PARALLEL} requests at a time")
+```
+
+## 5. Case 1: Spectra in a Region of the Sky
 
 +++
 
@@ -259,36 +335,20 @@ print(f"{len(region_ids):,} spectra, {disk_size_gb('euclid_dr1_ngc6543_spectra')
 The region contains 32,890 spectra, which take 0.2 GB on disk.
 `write_catalog` also saves a margin cache, a copy of the spectra just outside each file's area of the sky, which LSDB uses for cross matches.
 
-### 4.1 Comparison with spectrumDM
-
-To compare, we get a few of the same spectra the way the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) does: we find the file and HDU of each spectrum in IRSA's association table with TAP, and read each spectrum with one spectrumDM request.
-We time only the spectrumDM requests, and scale the time to all the spectra of the region.
+LSDB got and saved these spectra in about 1 minute, reading the number of files printed below.
+With spectrumDM, the same spectra would take much longer:
 
 ```{code-cell} ipython3
-SPECTRUMDM_URL = "https://irsacloud.ipac.caltech.edu/api/spectrumdm/convert/"
-
-test_ids = ", ".join(str(object_id) for object_id in region_ids.unique()[:5])
-query = f"SELECT objectid, path, hdu FROM euclid.objectid_spectrafile_association_dr1 WHERE objectid IN ({test_ids})"
-spectrum_files = Irsa.query_tap(query).to_table()
-
-start = time.perf_counter()
-# The files use deprecated unit names, and a request can take longer than astropy's default timeout.
-with warnings.catch_warnings(), conf.set_temp("remote_timeout", 120):
-    warnings.simplefilter("ignore", UnitsWarning)
-    for path, hdu in zip(spectrum_files["path"], spectrum_files["hdu"]):
-        QTable.read(f"{SPECTRUMDM_URL}{path}?dataset_id=euclid_combspec_dr1&hdu={hdu}")
-seconds_per_spectrum = (time.perf_counter() - start) / len(spectrum_files)
-
-hours = len(region_ids) * seconds_per_spectrum / 3600
-print(f"spectrumDM: {seconds_per_spectrum:.1f} seconds per spectrum ({len(spectrum_files)} spectra)")
-print(f"All {len(region_ids):,} spectra of the region, one request at a time: about {hours:.1f} hours")
+print(f"LSDB read {region_spectra.npartitions} files of the spectra catalog")
+spectrumdm_estimate(len(region_ids))
 ```
 
-[TODO] Result sentence after the Fornax run, compared with the 1 minute of the HATS query.
+When we ran this notebook, spectrumDM would have taken about 13 hours one request at a time, or about 1.5 hours with 16 requests at a time.
+LSDB is much faster here because the spectra of a small region are in only a few files of the catalog, so it keeps many spectra from each file it reads.
 
 +++
 
-## 5. Case 2: Spectra for a List of Positions
+## 6. Case 2: Spectra for a List of Positions
 
 +++
 
@@ -317,7 +377,7 @@ print(f"{len(lenses):,} grade A and B lens candidates")
 lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
 ```
 
-The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would have to read a large part of the spectra catalog, which would take hours (Section 9.1).
+The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would have to read a large part of the spectra catalog, which would take hours (Section 10.1).
 To keep this notebook short, we use only the candidates within 3 degrees of one position in the Wide Survey; the same code works for the whole list.
 
 We load the positions into LSDB, keep those in the region, and cross match them with `sir_combined_spectra`.
@@ -362,20 +422,30 @@ Each row is one spectrum, with the lens candidate it was matched to (`Unique_Ide
 lens_spectra_table[["Unique_Identifier", "object_id", "lrange", "_dist_arcsec", "spectrum"]].head()
 ```
 
-In Section 6.1, we look at the spectrum of one of these lens candidates that was studied in detail in a Euclid DR1 paper.
+With spectrumDM, the same spectra would take:
+
+```{code-cell} ipython3
+spectrumdm_estimate(len(lens_spectra_table))
+```
+
+When we ran this notebook, this was about 8 minutes one request at a time, or about 1 minute with 16 requests at a time.
+For this case, spectrumDM with parallel requests is faster than LSDB (about 5 minutes): the lens candidates are spread over a region 6 degrees across, and LSDB reads whole files of tens of thousands of spectra to keep the few near each candidate.
+spectrumDM also needs object IDs rather than positions, so the positions would first have to be matched with the MER catalog, for example with a TAP query, which this estimate does not include.
+
+In Section 7.1, we look at the spectrum of one of these lens candidates that was studied in detail in a Euclid DR1 paper.
 
 +++
 
-## 6. Case 3: Spectra for a List of Object IDs
+## 7. Case 3: Spectra for a List of Object IDs
 
 +++
 
 When we start from a list of Euclid object IDs, we can look them up directly with `id_search`, without a cross match.
 Each catalog collection comes with an index table on `object_id` (see Section 3.5 of the introduction tutorial), which records which file of the catalog holds each `object_id`, so `id_search` reads only those files.
 
-The lens catalog of Section 5 also gives the Euclid MER `object_id` of most candidates (column `MER_object_id`; according to the catalog's README, it is missing where the lens position was refined after the inspection).
+The lens catalog of Section 6 also gives the Euclid MER `object_id` of most candidates (column `MER_object_id`; according to the catalog's README, it is missing where the lens position was refined after the inspection).
 
-We look up the candidates in the same region as in Section 5.
+We look up the candidates in the same region as in Section 6.
 
 ```{code-cell} ipython3
 lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to_list()
@@ -393,6 +463,7 @@ with contextlib.redirect_stdout(io.StringIO()):
 id_spectra_table = load(lens_id_search)
 n_ids_found = id_spectra_table["object_id"].nunique()
 print(f"{len(id_spectra_table):,} spectra of {n_ids_found:,} of the {len(lens_object_ids):,} lens candidates")
+print(f"LSDB read {lens_id_search.npartitions} files of the spectra catalog")
 ```
 
 Of the 260 lens candidates with a MER `object_id`, 259 have a spectrum, one each.
@@ -401,17 +472,27 @@ Of the 260 lens candidates with a MER `object_id`, 259 have a spectrum, one each
 id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 ```
 
-Sections 5 and 6 find the spectra of the same lens candidates in two ways.
+Sections 6 and 7 find the spectra of the same lens candidates in two ways.
 The cross match finds them by position, so it also returns the spectra of neighbors; `id_search` returns only the spectra of the objects with the given IDs.
 `id_search` is not faster here (about 6 minutes, compared with about 5), because it reads the same kind of files whole, after looking up the IDs in the index table.
 
-### 6.1 A known lens: PS1J1821+7130
+With spectrumDM, the spectra found by `id_search` would take:
+
+```{code-cell} ipython3
+spectrumdm_estimate(len(id_spectra_table))
+```
+
+When we ran this notebook, this was about 6 minutes one request at a time, or about 45 seconds with 16 requests at a time.
+As in Section 6, spectrumDM with parallel requests is faster for a few hundred spectra spread over many files.
+LSDB is the faster way when a query keeps many spectra from each file, as in Sections 5 and 9, and for lists of objects too long for one request per spectrum (Section 10.1).
+
+### 7.1 A known lens: PS1J1821+7130
 
 [Euclid Collaboration: Bergamini et al. (2026)](https://arxiv.org/abs/2611.15891) studied four strong lenses in detail with the Euclid NISP spectra.
 One of them, PS1J1821+7130 (their Sect. 2.4), is a galaxy at redshift 0.235 surrounded by an Einstein ring: the image of a more distant galaxy, stretched into a ring by the lens.
 In the Euclid spectra, they detect the H$\alpha$ emission line of the ring at an observed wavelength of about 15,531 Å, which gives the ring a redshift of 1.366 (their Table 1 and Figure 4).
 
-This lens is also in the lens catalog of Section 5, as `EUCL-DR1-L015763`, with its Euclid `object_id`.
+This lens is also in the lens catalog of Section 6, as `EUCL-DR1-L015763`, with its Euclid `object_id`.
 
 ```{code-cell} ipython3
 known_lens = lenses[lenses["Unique_Identifier"] == "EUCL-DR1-L015763"]
@@ -452,7 +533,7 @@ The gaps in the spectrum are wavelength bins that `good_bins` marks as unusable 
 
 +++
 
-## 7. Case 4: Spectra of Objects Selected by Their Properties
+## 8. Case 4: Spectra of Objects Selected by Their Properties
 
 +++
 
@@ -461,7 +542,7 @@ When we don't start with positions or object IDs, but only know what kind of obj
 As an example, we select the high-quality galaxy sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3: 76,002 galaxies in EDF-N, which the paper uses to evaluate the performance of the redshift measurement.
 The paper uses EDF-N because, with seven complete red grism visits and three blue grism visits, it has the most complete spectral coverage of the three Euclid Deep Fields (Sects. 1 and 4.3).
 
-### 7.1 The selection criteria
+### 8.1 The selection criteria
 
 Each criterion is a filter (a "cut") on a column of one of the DR1 catalogs.
 The catalogs come from three Euclid processing functions: MER (multi-wavelength mosaics and the catalog of the objects detected in them), SPE (spectroscopic measurements, such as redshifts and emission lines), and SIR (the NISP spectra).
@@ -486,7 +567,7 @@ The paper selects on the grism and on `spe_line_snr_gf > 0`, not on the quality 
 
 +++
 
-### 7.2 Open the catalogs with the criteria
+### 8.2 Open the catalogs with the criteria
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true.
 LSDB then applies them while it reads the Parquet files, so it reads and keeps only the rows that pass, instead of loading every row and filtering afterwards.
@@ -549,7 +630,7 @@ These cells run quickly, because LSDB does not read any data yet: it only record
 
 +++
 
-### 7.3 Combine the criteria
+### 8.3 Combine the criteria
 
 Every Euclid DR1 HATS catalog is partitioned using coordinates calculated from `object_id`, so an object falls in the same part of the sky in every catalog, and LSDB can join the catalogs partition by partition.
 
@@ -567,7 +648,7 @@ deep_spectra = join_on_object_id(deep_sample, spectra_catalog, "_spectra")
 
 For each join, LSDB prints a table of the columns it renamed because they are in both catalogs (`object_id` and the two position columns); this is expected.
 
-### 7.4 Count the galaxies
+### 8.4 Count the galaxies
 
 First we load only the sample itself, without the spectra, to compare it with the paper.
 This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 2.5 minutes.
@@ -588,22 +669,23 @@ deep_sample_table[["object_id", "spe_z"]].head()
 
 These galaxies have 159,720 spectra (about two per galaxy: red grism and blue grism), in 440 files of the spectra catalog.
 In a test run, saving all of them to disk took about 40 minutes, and they took 0.7 GB.
-In Section 8 we therefore load the spectra of only part of the sample.
+With the spectrumDM times of Section 4, they would take about 64 hours one request at a time, or about 7 hours with 16 requests at a time.
+In Section 9 we therefore load the spectra of only part of the sample.
 
 +++
 
-## 8. Stack Thousands of Spectra
+## 9. Stack Thousands of Spectra
 
 +++
 
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that no single spectrum shows.
 
-Figure 4 of Euclid Collaboration: Le Brun et al. (2026) shows stacked spectra of 4,000 randomly chosen galaxies from their sample (Section 7), made with the Euclid stacking code SpectraPyle ([Euclid Collaboration: Quai et al. 2026](https://arxiv.org/abs/2509.16120)).
+Figure 4 of Euclid Collaboration: Le Brun et al. (2026) shows stacked spectra of 4,000 randomly chosen galaxies from their sample (Section 8), made with the Euclid stacking code SpectraPyle ([Euclid Collaboration: Quai et al. 2026](https://arxiv.org/abs/2509.16120)).
 The paper splits the 4,000 galaxies into four groups by how confident volunteers were in each redshift after looking at the spectra.
 Those grades are not public, so here we make a single stack of 4,000 galaxies from our sample.
 
-As explained in Section 7.4, loading the spectra of the whole sample takes a long time.
+As explained in Section 8.4, loading the spectra of the whole sample takes a long time.
 A stack does not need galaxies from the whole field, so we take the galaxies of the sample in a small part of EDF-N, whose spectra are in only a few files of the spectra catalog, and choose 4,000 of them at random.
 
 We follow the paper's recipe:
@@ -639,7 +721,11 @@ stack_region_ids = stack_region_table["object_id"].unique()
 stack_ids = rng.choice(stack_region_ids, size=min(4000, len(stack_region_ids)), replace=False)
 stack_spectra = stack_region_table[stack_region_table["object_id"].isin(stack_ids)]
 print(f"{len(stack_spectra):,} spectra of {stack_spectra['object_id'].nunique():,} galaxies")
+spectrumdm_estimate(len(stack_spectra))
 ```
+
+LSDB loaded the spectra of all the galaxies in the region in about 5.5 minutes.
+When we ran this notebook, spectrumDM would have taken about 3 hours one request at a time, or about 20 minutes with 16 requests at a time, for only the spectra of the 4,000 galaxies we keep.
 
 The helper functions below normalize one spectrum and resample it; click on the cell to expand it.
 
@@ -726,26 +812,28 @@ The paper (Sect. 4.3) finds by visual inspection that about 80% of the redshifts
 
 +++
 
-## 9. Summary
+## 10. Summary
 
 +++
 
-The table below summarizes the queries of this notebook, with their run times.
+The table below summarizes the queries of this notebook, with their run times with LSDB, and the times that spectrumDM would take for the same spectra, estimated from the times per spectrum of Section 4.
 
-| Case | Starting point | Result | Time |
-|---|---|---|---|
-| 1 | Region of 0.1 degrees in radius (Section 4) | 32,890 spectra, saved to disk (0.2 GB) | 1 minute |
-| 2 | List of 276 positions (Section 5) | 317 spectra | 5 minutes |
-| 3 | List of 260 object IDs (Section 6) | 259 spectra | 6 minutes |
-| 4 | Object properties, Deep Survey (Section 7) | 80,432 galaxies, without their spectra | 2.5 minutes |
-| | Stack (Section 8) | 8,002 spectra of 4,000 galaxies | 5.5 minutes |
+| Case | Starting point | Result | LSDB (2 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
+|---|---|---|---|---|
+| 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.2 GB) | 1 minute | 13 hours / 1.5 hours |
+| 2 | List of 276 positions (Section 6) | 317 spectra | 5 minutes | 8 minutes / 1 minute |
+| 3 | List of 260 object IDs (Section 7) | 259 spectra | 6 minutes | 6 minutes / 45 seconds |
+| 4 | Object properties, Deep Survey (Section 8) | 80,432 galaxies, without their spectra | 2.5 minutes | |
+| | Stack (Section 9) | 8,002 spectra of 4,000 galaxies | 5.5 minutes | 3 hours / 20 minutes |
 
-As explained in Section 1.2, the time depends mostly on how many files of the spectra catalog a query reads, rather than on how many spectra it returns.
+As explained in Section 1.2, the LSDB time depends mostly on how many files of the spectra catalog a query reads, rather than on how many spectra it returns.
+LSDB is much faster when a query keeps many spectra from each file it reads (Case 1 and the stack).
+For a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
-### 9.1 Larger queries
+### 10.1 Larger queries
 
 We can use these times to estimate how long larger queries would take.
-In our runs, a query took about 5 to 10 seconds for each file of the spectra catalog that it read: about 5 seconds when saving the spectra of the whole sample of Section 7 (440 files in 38.7 minutes), and about 10 seconds for the stack of Section 8 (33 files in about 5.5 minutes).
+In our runs, a query took about 5 to 10 seconds for each file of the spectra catalog that it read: about 5 seconds when saving the spectra of the whole sample of Section 8 (440 files in 38.7 minutes), and about 10 seconds for the stack of Section 9 (33 files in about 5.5 minutes).
 The time per file depends on the server, the number of Dask workers, and what the query does with each file, so these numbers are only a guide.
 
 A query whose objects are spread over the whole DR1 area, such as a list of a million positions, could need to read every file of the catalog.
@@ -758,6 +846,14 @@ for seconds_per_file in (5, 10):
     hours = n_files * seconds_per_file / 3600
     print(f"At {seconds_per_file} seconds per file, reading all of them would take about {hours:.0f} hours")
 ```
+
+With spectrumDM, a million spectra would take:
+
+```{code-cell} ipython3
+spectrumdm_estimate(1_000_000)
+```
+
+When we ran this notebook, this was about 17 days one request at a time, or about 2 days with 16 requests at a time, compared with 5 to 10 hours for LSDB to read every file of the catalog.
 
 These are rough estimates from our measured times, not measurements.
 
