@@ -147,7 +147,7 @@ The helper functions below do six things:
   Both catalogs have the columns `object_id`, `ra_from_object_id`, and `dec_from_object_id`, with the same values for a matched row, and LSDB needs the two copies to have different names.
   We keep the names of the first catalog (the one we join to) and add a suffix, such as `_quality`, to the names of the second.
 - Keep one row per object, for a join that returns the same object more than once (Section 8.3).
-- Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on a few workers, with the memory of the machine shared between them. A link to the Dask dashboard, where you can follow the progress, is printed when the client starts.
+- Load a query result into memory, or save it to a local HATS catalog, using a Dask client to run the work in parallel on up to 8 workers, with the memory of the machine shared between them. A link to the Dask dashboard, where you can follow the progress, is printed when the client starts.
 - Find the usable wavelength bins of a spectrum.
   The `mask` column of a spectrum is a set of quality flags for each bin.
   As in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), we consider a bin unusable if its `mask` value is odd (flag `NOT_USE`: invalid flux) or is 64 or more (flag `ABS_FLUX`: suspicious flux calibration); the other flags are warnings.
@@ -185,8 +185,8 @@ def one_row_per_object(catalog):
     return catalog.map_partitions(lambda partition: partition.drop_duplicates("object_id"))
 
 
-def dask_client(catalog, max_workers=2):
-    """A Dask client with a few single-threaded workers, sharing the memory equally."""
+def dask_client(catalog, max_workers=8):
+    """A Dask client with up to 8 single-threaded workers, sharing the memory equally."""
     # No more workers than CPUs, or than partitions to work on.
     n_workers = min(max_workers, os.cpu_count(), catalog.npartitions + 1)
     # Split all the available memory between the workers. With memory_limit="auto", each worker
@@ -808,7 +808,7 @@ The paper (Sect. 4.3) finds by visual inspection that about 80% of the redshifts
 
 The table below summarizes the queries of this notebook, with their run times with LSDB, and the times that spectrumDM would take for the same spectra, estimated from the times per spectrum of Section 4.
 
-| Case | Starting point | Result | LSDB (2 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
+| Case | Starting point | Result | LSDB (8 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.2 GB) | 1 minute | 13 hours / 1.5 hours |
 | 2 | List of 276 positions (Section 6) | 317 spectra | 5 minutes | 8 minutes / 1 minute |
