@@ -78,7 +78,7 @@ it is fixed to Tractor's fitting window — see Section 5 for details.
 
 The authoritative descriptions of the data and of the algorithm this notebook reproduces.
 
-**[SPHEREx Explanatory Supplement (PDF, 30 MB)](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/SPHEREx_Expsupp_v2.1.pdf)**
+**[SPHEREx Explanatory Supplement (PDF, 30 MB)](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/SPHEREx_Expsupp.pdf)**
 (SPHEREx Science Data Center (SSDC) document SSDC-DP-017, v2.1, 2026-11-10). The sections that bear directly on this notebook:
 
 | section | why it matters here |
@@ -1742,7 +1742,7 @@ if RETURN_RESIDUALS:
 
 ## About this Notebook
 
-**Updated:** 30 November 2026
+**Updated:** 3 December 2026
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html) with questions or problems.
 
