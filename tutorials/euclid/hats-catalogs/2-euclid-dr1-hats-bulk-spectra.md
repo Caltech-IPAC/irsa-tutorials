@@ -60,7 +60,7 @@ This notebook covers four starting points:
 | 3 | A list of object IDs | The same lens candidates, by their Euclid object ID | 7 |
 | 4 | Properties of the objects, from other DR1 catalogs | The high-quality galaxy sample of Euclid Collaboration: Le Brun et al. (2026) | 8 |
 
-Before the cases, Section 4 measures how long spectrumDM takes per spectrum, so that each case can compare the two ways.
+Section 4 compares the HATS catalog with spectrumDM on the same spectra, and each case then gives the time of both.
 In Section 9, we use the spectra from Section 8 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
 
 +++
@@ -141,7 +141,7 @@ spectra_catalog = lsdb.open_catalog(
 )
 ```
 
-The helper functions below do five things:
+The helper functions below do six things:
 
 - Join two catalogs on `object_id`, to combine columns or criteria from different catalogs (Section 8).
   Both catalogs have the columns `object_id`, `ra_from_object_id`, and `dec_from_object_id`, with the same values for a matched row, and LSDB needs the two copies to have different names.
@@ -152,6 +152,7 @@ The helper functions below do five things:
   The `mask` column of a spectrum is a set of quality flags for each bin.
   As in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), we consider a bin unusable if its `mask` value is odd (flag `NOT_USE`: invalid flux) or is 64 or more (flag `ABS_FLUX`: suspicious flux calibration); the other flags are warnings.
 - Report the size of a saved catalog on disk.
+- Time spectrumDM requests (Section 4), and estimate from these times how long spectrumDM would take for a number of spectra.
 
 Click on the cell to expand it.
 
@@ -220,70 +221,24 @@ def good_bins(spectrum):
 def disk_size_gb(path):
     """Total size of the files in a directory, in GB."""
     return sum(file.stat().st_size for file in Path(path).rglob("*") if file.is_file()) / 1e9
-```
 
-## 4. Two Ways to Get Many Spectra
 
-+++
-
-Before the four cases, we measure how long IRSA's spectrumDM service takes to return a spectrum, so that each case can compare it with the HATS query.
-The two ways scale differently:
-
-- spectrumDM returns one spectrum per request, so its time grows with the number of spectra.
-- LSDB reads whole files of the HATS catalog, so its time grows with the number of files that a query reads, however few spectra it keeps from each file.
-
-The number of files and the number of spectra are in the catalog's metadata, so we get them without reading any data.
-
-```{code-cell} ipython3
-n_files = spectra_catalog.npartitions
-n_spectra = spectra_catalog.hc_structure.catalog_info.total_rows
-print(f"{n_spectra:,} spectra in {n_files:,} files: about {n_spectra / n_files:,.0f} spectra per file")
-```
-
-To time spectrumDM, we take 90 spectra from IRSA's association table, which gives the file and HDU of each spectrum, and read them the way the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) does, with one request per spectrum.
-We read 10 of them one request at a time, and the other 80 with 16 requests at a time, as a script that gets many spectra would.
-
-[TODO] Check with the spectrumDM team that it is OK for every user of this notebook to send 16 requests at a time.
-
-```{code-cell} ipython3
 SPECTRUMDM_URL = "https://irsacloud.ipac.caltech.edu/api/spectrumdm/convert/"
-N_PARALLEL = 16  # spectrumDM requests at a time
-
-query = "SELECT TOP 90 objectid, path, hdu FROM euclid.objectid_spectrafile_association_dr1"
-spectrum_files = Irsa.query_tap(query).to_table()
 
 
-def read_spectrum(path, hdu):
-    """Read one spectrum with one spectrumDM request."""
-    return QTable.read(f"{SPECTRUMDM_URL}{path}?dataset_id=euclid_combspec_dr1&hdu={hdu}")
-
-
-def seconds_per_spectrum(files, n_parallel):
-    """Average time per spectrum to read the spectra in `files`, with n_parallel requests at a time."""
+def spectrumdm_seconds(files, n_parallel):
+    """Average seconds per spectrum to read `files` (columns path, hdu) with spectrumDM, n_parallel requests at a time."""
+    urls = [f"{SPECTRUMDM_URL}{path}?dataset_id=euclid_combspec_dr1&hdu={hdu}" for path, hdu in zip(files["path"], files["hdu"])]
     start = time.perf_counter()
-    with ThreadPoolExecutor(max_workers=n_parallel) as pool:
-        list(pool.map(read_spectrum, files["path"], files["hdu"]))
-    return (time.perf_counter() - start) / len(files)
+    # The files use deprecated unit names, and a request can take longer than astropy's default timeout.
+    with warnings.catch_warnings(), conf.set_temp("remote_timeout", 120), ThreadPoolExecutor(n_parallel) as pool:
+        warnings.simplefilter("ignore", UnitsWarning)
+        list(pool.map(QTable.read, urls))
+    return (time.perf_counter() - start) / len(urls)
 
 
-# The files use deprecated unit names, and a request can take longer than astropy's default timeout.
-with warnings.catch_warnings(), conf.set_temp("remote_timeout", 120):
-    warnings.simplefilter("ignore", UnitsWarning)
-    seconds_one = seconds_per_spectrum(spectrum_files[:10], n_parallel=1)
-    seconds_parallel = seconds_per_spectrum(spectrum_files[10:], n_parallel=N_PARALLEL)
-print(f"spectrumDM, one request at a time: {seconds_one:.2f} seconds per spectrum")
-print(f"spectrumDM, {N_PARALLEL} requests at a time: {seconds_parallel:.2f} seconds per spectrum")
-```
-
-When we ran this notebook, spectrumDM took about 1.5 seconds per spectrum one request at a time, and about 0.17 seconds per spectrum with 16 requests at a time.
-LSDB, with the 2 Dask workers that this notebook uses, took about 5 to 10 seconds for each file it read (Section 10.1).
-So LSDB is faster when a query keeps more than a few dozen spectra from each file it reads, and spectrumDM with parallel requests is faster for a few hundred spectra spread over many files.
-
-The function below uses the measured times to estimate how long spectrumDM would take for the spectra of each case.
-
-```{code-cell} ipython3
 def duration(seconds):
-    """A duration as text, in the largest unit that it is at least one of."""
+    """A duration as text, in seconds, minutes, hours, or days."""
     for unit, size in (("days", 86400), ("hours", 3600), ("minutes", 60)):
         if seconds >= size:
             return f"{seconds / size:.1f} {unit}"
@@ -291,9 +246,44 @@ def duration(seconds):
 
 
 def spectrumdm_estimate(n_spectra):
-    """Print how long spectrumDM would take for n_spectra spectra, from the times measured above."""
-    print(f"spectrumDM, {n_spectra:,} spectra: about {duration(n_spectra * seconds_one)} one request at a time, or {duration(n_spectra * seconds_parallel)} with {N_PARALLEL} requests at a time")
+    """Print how long spectrumDM would take for n_spectra spectra, from the times per spectrum measured in Section 4."""
+    print(f"spectrumDM, {n_spectra:,} spectra: about {duration(n_spectra * seconds_one)} one request at a time, or {duration(n_spectra * seconds_parallel)} with 16 requests at a time")
 ```
+
+## 4. HATS Compared with spectrumDM
+
++++
+
+How much faster is it to get many spectra from the HATS catalog than from spectrumDM?
+The two work differently: spectrumDM returns one spectrum per request, while LSDB reads a whole file of the HATS catalog, with tens of thousands of spectra, at once.
+So we compare them on the same spectra.
+
+First, LSDB loads all the spectra of one file of the catalog.
+
+```{code-cell} ipython3
+pixel = spectra_catalog.get_healpix_pixels()[1000]  # One file of the catalog
+start = time.perf_counter()
+file_ids = load(spectra_catalog.pixel_search(pixel))["object_id"]  # Keep only the IDs, to free the memory
+lsdb_seconds = time.perf_counter() - start
+```
+
+Then spectrumDM gets 90 of the same spectra, the way the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) does: we find the file and HDU of each spectrum in IRSA's association table with TAP, and read each spectrum with one request.
+We read 10 spectra one request at a time and 80 with 16 requests at a time, and scale the times to the whole file.
+
+```{code-cell} ipython3
+ids = ", ".join(str(object_id) for object_id in file_ids.unique()[:90])
+query = f"SELECT path, hdu FROM euclid.objectid_spectrafile_association_dr1 WHERE objectid IN ({ids})"
+spectrum_files = Irsa.query_tap(query).to_table()[:90]
+seconds_one = spectrumdm_seconds(spectrum_files[:10], n_parallel=1)
+seconds_parallel = spectrumdm_seconds(spectrum_files[10:], n_parallel=16)
+
+print(f"LSDB, {len(file_ids):,} spectra: {duration(lsdb_seconds)}")
+spectrumdm_estimate(len(file_ids))
+```
+
+When we ran this notebook, LSDB loaded the 111,262 spectra of this file in [TODO] seconds; with spectrumDM, they would take about 45 hours one request at a time, or about 5 hours with 16 requests at a time.
+So LSDB is much faster when we want many spectra from each file it reads.
+For a few hundred spectra spread over many files, spectrumDM with parallel requests can be faster, as Cases 2 and 3 show.
 
 ## 5. Case 1: Spectra in a Region of the Sky
 
