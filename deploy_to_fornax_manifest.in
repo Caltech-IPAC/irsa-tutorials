@@ -7,6 +7,8 @@ tutorials/euclid/5_Euclid_intro_SPE_catalog.md
 tutorials/euclid/Euclid_ERO.md
 tutorials/euclid/euclid-cloud-access.md
 tutorials/euclid/hats-catalogs/1-euclid-dr1-hats-intro.md
+tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra.md
+tutorials/euclid/hats-catalogs/requirements-euclid-dr1-hats.txt
 tutorials/euclid/hats-catalogs/1-euclid-q1-hats-intro.md
 tutorials/euclid/hats-catalogs/4-euclid-q1-hats-magnitudes.md
 tutorials/simulated-data/OpenUniverse2024/openuniverse2024_firefly_visualization.md
