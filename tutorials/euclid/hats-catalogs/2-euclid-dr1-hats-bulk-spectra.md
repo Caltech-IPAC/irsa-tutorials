@@ -495,7 +495,8 @@ We look up the spectra of the lens galaxy by its `object_id`.
 
 ```{code-cell} ipython3
 known_lens_id = int(known_lens["MER_object_id"].iloc[0])
-known_lens_spectra = spectra_catalog.id_search(values={"object_id": [known_lens_id]})
+with contextlib.redirect_stdout(io.StringIO()):  # Hide the ID that id_search prints
+    known_lens_spectra = spectra_catalog.id_search(values={"object_id": [known_lens_id]})
 known_lens_spectra = known_lens_spectra.compute()
 known_lens_spectra[["object_id", "lrange"]]
 ```
