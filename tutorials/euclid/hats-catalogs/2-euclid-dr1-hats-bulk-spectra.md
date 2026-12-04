@@ -6,7 +6,7 @@ jupytext:
     format_version: 0.13
     jupytext_version: 1.18.1
 kernelspec:
-  display_name: Python 3 (ipykernel)
+  display_name: euclid-dr1-hats
   language: python
   name: python3
 authors:
@@ -75,7 +75,7 @@ Every query in this notebook returns all the spectra of each object it selects, 
 
 ### 1.2 Runtime
 
-This notebook takes about 15 to 25 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) ([TODO] environment).
+This notebook takes about 15 to 25 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `euclid-dr1-hats` environment (Section 2).
 The text above each slow cell gives roughly how long it takes.
 On a server with less memory, the Dask workers can run out of memory.
 
@@ -88,11 +88,36 @@ This notebook saves a catalog of spectra to local disk (about 0.2 GB, in Section
 
 ## 2. Imports
 
-[TODO] Name the Fornax environment to use. In my Fornax run, the `python3` kernel did not have LSDB, so I installed the packages with the `%pip install` line below.
++++
+
+This notebook needs the libraries listed in `requirements-euclid-dr1-hats.txt`, in the same directory as this notebook.
+On Fornax, create an environment with them.
+Open a separate terminal, `cd` into this directory, and run the following:
+
+```
+setup-pip-env --user
+```
+
+You should see this at the bottom of the output:
+
+```
+Found 1 files:
+  requirements-euclid-dr1-hats.txt
+Continue? [y/N]
+```
+
+Press "y" to continue.
+That will create a new environment called `euclid-dr1-hats`, store the necessary files in `$USER_ENV_DIR` (which is in your home directory), and create an associated Jupyter kernel.
+Those will persist across sessions, so you should only have to do that once.
+
+It may take a minute or so after `setup-pip-env` finishes before the kernel is available.
+Once it's ready, connect this notebook to the `euclid-dr1-hats` kernel.
+
+Elsewhere, you can install the libraries with the commented line below.
 
 ```{code-cell} ipython3
-# # Uncomment the next line to install dependencies if needed.
-# %pip install astropy "astroquery>=0.4.10" "lsdb>=0.8.1" "dask[distributed]" matplotlib numpy pandas s3fs
+# Uncomment the next line to install dependencies if needed.
+# %pip install -r requirements-euclid-dr1-hats.txt
 ```
 
 ```{code-cell} ipython3
@@ -775,6 +800,6 @@ These are rough estimates from our measured times, not measurements.
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** As of the date above, this notebook takes about 15 to 25 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) ([TODO] environment).
+**Runtime:** As of the date above, this notebook takes about 15 to 25 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `euclid-dr1-hats` environment (Section 2).
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
