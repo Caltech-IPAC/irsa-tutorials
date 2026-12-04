@@ -75,14 +75,14 @@ Every query in this notebook returns all the spectra of each object it selects, 
 
 ### 1.2 Runtime
 
-This notebook takes about 15 to 25 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `euclid-dr1-hats` environment (Section 2).
+This notebook takes about 15 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `euclid-dr1-hats` environment (Section 2).
 The text above each slow cell gives roughly how long it takes.
 On a server with less memory, the Dask workers can run out of memory.
 
 Most of the time goes into reading the files of the spectra catalog.
 Each file holds tens of thousands of spectra and is read whole, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
 
-This notebook saves a catalog of spectra to local disk (about 0.2 GB, in Section 5).
+This notebook saves a catalog of spectra to local disk (about 0.1 GB, in Section 5).
 
 +++
 
@@ -305,8 +305,8 @@ print(f"LSDB, {len(file_ids):,} spectra: {duration(lsdb_seconds)}")
 spectrumdm_estimate(len(file_ids))
 ```
 
-When we ran this notebook, LSDB loaded the 111,262 spectra of this file in about 30 seconds.
-With spectrumDM, they would take 10 to 45 hours one request at a time, or 1 to 5 hours with 16 requests at a time; the time per spectrum changed by a factor of about 4 between our runs.
+When we ran this notebook, LSDB loaded the 111,262 spectra of this file in about 30 seconds; with spectrumDM, they would take about 11 hours one request at a time, or about 1 hour with 16 requests at a time.
+In an earlier test with other spectra, spectrumDM took about 4 times longer per spectrum, so its times vary.
 So LSDB is much faster when we want many spectra from each file it reads.
 For a few hundred spectra spread over many files, as in Cases 2 and 3, spectrumDM with parallel requests can be faster (Section 10).
 
@@ -347,7 +347,8 @@ region_ids = saved_region_ids.compute()["object_id"]
 print(f"{len(region_ids):,} spectra, {disk_size_gb('euclid_dr1_ngc6543_spectra'):.1f} GB on disk")
 ```
 
-The region contains 32,890 spectra, which take 0.2 GB on disk.
+The region contains 32,890 spectra, which take 0.1 GB on disk.
+Our `save` helper writes only the spectra; to cross match a saved catalog with another catalog later, call `write_catalog` with `as_collection=True` (its default), which also writes the margin cache that cross matches use: a copy of the spectra just outside each file's area of the sky.
 
 This query is fast because the spectra of a small region are in only a few files of the catalog (2 here), so LSDB keeps many spectra from each file it reads.
 
@@ -359,7 +360,7 @@ for radius_deg in (0.1, 1, 3):
     print(f"Radius of {radius_deg} degrees: {cone.npartitions} files")
 ```
 
-Multiplying the number of files by about 3 to 10 seconds per file (Section 10.1) gives a rough time.
+Multiplying the number of files by the time per file that we measured (about 3.5 to 5.5 seconds, Section 10.1) gives a rough estimate: for example, about 25 to 40 minutes for a radius of 3 degrees (414 files).
 For a large region, use `save` as above rather than `load`: the workers write the spectra to disk file by file, so the result never has to fit in memory.
 
 +++
@@ -390,8 +391,8 @@ print(f"{len(lenses):,} grade A and B lens candidates")
 lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
 ```
 
-The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would read a large part of the spectra catalog and take hours.
-To keep this notebook short, we use only the candidates within 3 degrees of one position in the Wide Survey; the same code works for the whole list, or for a million positions (Section 10.1).
+The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would read many more files of the spectra catalog.
+To keep this notebook short, we use only the candidates within 3 degrees of one position in the Wide Survey; the same code can be used for the whole list, and Section 10.1 discusses much longer lists.
 
 We cross match the positions of the lens galaxies with `sir_combined_spectra` within 2 arcseconds, larger than the Einstein radius of most lenses, and allow up to 10 spectra per lens.
 So the match can also return the spectra of lensed images, where they were detected as separate objects in the MER catalog.
@@ -413,7 +414,7 @@ lens_spectra = lens_region.crossmatch(
 )
 ```
 
-This cell takes a few minutes to run.
+This cell takes about 3 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -452,7 +453,7 @@ lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to
 print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
 ```
 
-This cell takes a few minutes to run.
+This cell takes about 4 minutes to run.
 `id_search` prints the list of IDs it searches for, which we hide.
 LSDB also prints a warning about the estimated size of the files it reads; the result itself is small.
 
@@ -535,7 +536,7 @@ EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (S
 ### 8.1 The selection criteria
 
 Each criterion is a filter on a column of one of the DR1 catalogs: the MER catalog of objects, and the SPE catalogs of redshifts and emission lines.
-The two criteria marked "this notebook" are not stated in the paper; they are how we implement its selection.
+The two criteria marked "this notebook" are not stated in Sect. 4.3 of the paper; they are how we implement its selection.
 
 | Catalog | Criterion | Reason |
 |---|---|---|
@@ -631,7 +632,7 @@ For each join, LSDB prints a table of the columns it renamed because they are in
 ### 8.4 Count the galaxies
 
 First we load only the sample itself, without the spectra.
-This reads only small catalog columns, so it is much faster than loading the spectra: it takes a minute or two.
+This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 1.5 minutes.
 
 ```{code-cell} ipython3
 %%time
@@ -650,13 +651,13 @@ In Section 9 we therefore load the spectra of only part of the sample.
 +++
 
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
-Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that no single spectrum shows.
+Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
 Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), we stack the spectra of 4,000 randomly chosen galaxies of the sample.
-A stack does not need galaxies from the whole field, so we take them from a small part of EDF-N, whose spectra are in only a few files of the spectra catalog.
+A stack does not need galaxies from the whole field, so we take them from a small part of EDF-N, whose spectra are in far fewer files of the spectra catalog.
 
 First we load the spectra of the sample galaxies within 0.6 degrees of the center of EDF-N: 4,399 galaxies, whose spectra are in 33 files (compared with 440 files for the whole sample).
-This cell takes a few minutes to run.
+This cell takes about 3 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -739,51 +740,43 @@ Near the edges, few spectra contribute (top panel), so the stack is noisy there.
 
 +++
 
-The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra, estimated from the times per spectrum of Section 4 in our runs.
+The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra, estimated from the times per spectrum that we measured with spectrumDM (in Section 4 and in an earlier test).
 
 | Case | Starting point | Result | LSDB (4 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
-| 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.2 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
-| 2 | List of 276 positions (Section 6) | 317 spectra | a few minutes | 2 to 8 minutes / 10 seconds to 1 minute |
-| 3 | List of 260 object IDs (Section 7) | 259 spectra | a few minutes | 1.5 to 6 minutes / 10 to 45 seconds |
-| 4 | Object properties, Deep Survey (Section 8) | 80,432 galaxies, without their spectra | a minute or two | |
-| | Stack (Section 9) | 8,002 spectra of 4,000 galaxies | a few minutes | 45 minutes to 3 hours / 5 to 20 minutes |
+| 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
+| 2 | List of 276 positions (Section 6) | 317 spectra | about 3 minutes | 2 to 8 minutes / 10 seconds to 1 minute |
+| 3 | List of 260 object IDs (Section 7) | 259 spectra | about 4 minutes | 1.5 to 6 minutes / 10 to 45 seconds |
+| 4 | Object properties, Deep Survey (Section 8) | 80,432 galaxies, without their spectra | about 1.5 minutes | |
+| | Stack (Section 9) | 8,002 spectra of 4,000 galaxies | about 3 minutes | 45 minutes to 3 hours / 5 to 20 minutes |
 
 As explained in Section 1.2, the LSDB time depends mostly on how many files of the spectra catalog a query reads, rather than on how many spectra it returns.
 For a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 The HATS catalog has these advantages:
 
-- It is much faster when a query keeps many spectra from each file it reads, such as the spectra of a region of the sky (Case 1) or of a sample in one field (the stack).
+- It is faster when a query keeps many spectra from each file it reads: much faster for the spectra of a region of the sky (Case 1), and faster for a sample in one field (the stack).
 - It can select objects by their properties in other DR1 catalogs and get their spectra in the same query (Case 4); spectrumDM needs the object IDs first.
-- Its speed depends on the Dask workers of your own session, not on the load of a shared service.
+- It runs in your own session, and more Dask workers make it faster, as long as each worker has enough memory.
 
 ### 10.1 Larger queries
 
-We can use these times to estimate how long larger queries would take.
-In our runs, a query took about 3 to 10 seconds for each file of the spectra catalog that it read.
+We can use the times of this notebook to estimate roughly how long larger queries would take.
+When we ran this notebook with its 4 Dask workers, the queries that load spectra (Sections 6, 7, and 9) took about 3.5 to 5.5 seconds for each file of the spectra catalog that they read.
 The time per file depends on the server, the number of Dask workers, and what the query does with each file, so these numbers are only a guide.
 
 A query whose objects are spread over the whole DR1 area, such as a list of a million positions, could need to read every file of the catalog.
-For a result this large, use `save` (Section 5) rather than `load`, so that the spectra are written to disk file by file and never have to fit in memory; from the sizes in Sections 5 and 8.4, a million spectra take roughly 4 to 6 GB on disk.
+For a result this large, use `save` (Section 5) rather than `load`, so that the spectra are written to disk file by file and never have to fit in memory; at the size of Section 5 (0.1 GB for 32,890 spectra), a million spectra would take a few GB on disk.
 The number of files is known without reading any data:
 
 ```{code-cell} ipython3
 n_files = spectra_catalog.npartitions
 print(f"{n_files:,} files in the spectra catalog")
-for seconds_per_file in (3, 10):
+for seconds_per_file in (3.5, 5.5):
     hours = n_files * seconds_per_file / 3600
     print(f"At {seconds_per_file} seconds per file, reading all of them would take about {hours:.0f} hours")
 ```
 
-With spectrumDM, a million spectra would take:
-
-```{code-cell} ipython3
-spectrumdm_estimate(1_000_000)
-```
-
-When we ran this notebook, this was 4 to 17 days one request at a time, or 10 to 46 hours with 16 requests at a time, compared with 3 to 10 hours for LSDB to read every file of the catalog.
-
-These are rough estimates from our measured times, not measurements.
+These are rough estimates from the times of this notebook, not measurements.
 
 +++
 
@@ -796,10 +789,10 @@ These are rough estimates from our measured times, not measurements.
 
 ## About this notebook
 
-**Updated:** 2026-12-01
+**Updated:** 2026-12-03
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** As of the date above, this notebook takes about 15 to 25 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `euclid-dr1-hats` environment (Section 2).
+**Runtime:** As of the date above, this notebook takes about 15 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `euclid-dr1-hats` environment (Section 2).
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
