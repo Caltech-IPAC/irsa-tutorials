@@ -232,8 +232,9 @@ def load(catalog):
 def save(catalog, path):
     """Save a catalog query to a local HATS catalog."""
     # Each worker writes the partitions it computes, so the result never has to fit in memory at once.
+    # as_collection=False: save only the spectra, without the margin cache, which only cross matches use.
     with dask_client(catalog):
-        catalog.write_catalog(path, overwrite=True)
+        catalog.write_catalog(path, as_collection=False, overwrite=True)
 
 
 def good_bins(spectrum):
@@ -347,7 +348,6 @@ print(f"{len(region_ids):,} spectra, {disk_size_gb('euclid_dr1_ngc6543_spectra')
 ```
 
 The region contains 32,890 spectra, which take 0.2 GB on disk.
-`write_catalog` also saves a margin cache, a copy of the spectra just outside each file's area of the sky, which LSDB uses for cross matches.
 
 This query is fast because the spectra of a small region are in only a few files of the catalog (2 here), so LSDB keeps many spectra from each file it reads.
 
