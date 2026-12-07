@@ -43,7 +43,7 @@ The release is described in Euclid Collaboration: Aussel et al. (2026) and the s
 Euclid DR1 catalog data are separated into about 25 merged-mosaic, photo-z, and spectroscopy catalogs, which are further split by survey or processing mode (e.g., deep survey), for a total of 93 individual catalogs.
 IRSA is creating various [HATS](https://hats.readthedocs.io/) (Hierarchical Adaptive Tiling Scheme) products and releasing them as they become available.
 
-Currently, IRSA provides 56 HATS catalogs corresponding to individual Euclid DR1 catalogs, plus 1 HATS catalog with DR1 spectra.
+Currently, IRSA provides 93 HATS catalogs corresponding to individual Euclid DR1 catalogs, plus 1 HATS catalog with DR1 spectra.
 For the Q1 release, IRSA joined most of the individual catalogs together into a single Merged Objects HATS product (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
 We intend to provide similar products for Euclid DR1 in the near future.
 
@@ -93,20 +93,19 @@ from astropy.coordinates import SkyCoord  # Distances from the target position
 
 +++
 
-The HATS catalogs currently available are from the Deep Survey, Deep, Wide Survey, and Wide tables, plus the 1D combined spectra.
+The HATS catalogs currently available are from the Deep Survey, Deep Mode, Deep Visits, Deep, Wide Survey, Wide Mode, and Wide tables, plus the 1D combined spectra.
 The original data products were produced by four Euclid processing functions: MER (multi-wavelength mosaics on common spatial and pixel scales), PHZ (photometric redshifts), SPE (spectroscopy), and SIR (NISP spectra).
 For details, see [Data Products](https://irsa.ipac.caltech.edu/euclid-archive-documentation/data-products/) in the Euclid Archive User Guide.
 
 The suffix in each catalog name is the suffix of the original Euclid table, and the suffixes differ between processing functions:
 
-- MER: `_deep_survey` and `_wide_survey`
-- PHZ: `_deep_survey` and `_wide`
-- SPE: `_deep`, `_wide_survey`, and `_wide`
+- MER: `_deep_survey`, `_deep_mode`, `_deep_visits`, `_wide_survey`, and `_wide_mode`
+- PHZ: `_deep_survey`, `_deep_mode`, `_deep_visits`, and `_wide`
+- SPE: `_deep`, `_deep_visits`, `_wide_survey`, and `_wide`
 
 For what each survey and suffix means, see the [Euclid Archive User Guide](https://irsa.ipac.caltech.edu/euclid-archive-documentation/).
 
 The tables below list each catalog and its number of rows.
-"Not yet" means the table is in Euclid DR1 but IRSA has not yet released a HATS catalog for it.
 "Not in DR1" means Euclid DR1 does not contain that table.
 
 ### 3.1 SIR combined 1D spectra
@@ -126,47 +125,47 @@ The spectrum itself is stored in a single nested column, `spectrum`.
 ### 3.2 MER catalogs
 Original schemas: [MER final catalog data product](https://euclid.esac.esa.int/dr/dr1/dpdd/merdpd/dpcards/mer_finalcatalog.html)
 
-| Table | `_deep_survey` | `_wide_survey` |
-|---|---|---|
-| `mer_catalogue` | 51,820,952 | 888,152,165 |
-| `mer_morphology` | 51,820,952 | 888,152,165 |
-| `mer_cutouts` | 51,820,952 | 888,152,165 |
+| Table | `_deep_survey` | `_deep_mode` | `_deep_visits` | `_wide_survey` | `_wide_mode` |
+|---|---|---|---|---|---|
+| `mer_catalogue` | 51,820,952 | 4,719,299 | 252,948,682 | 888,152,165 | 58,488,372 |
+| `mer_morphology` | 51,820,952 | 4,719,299 | 252,948,682 | 888,152,165 | 58,488,372 |
+| `mer_cutouts` | 51,820,952 | 4,719,299 | 252,948,682 | 888,152,165 | 58,488,372 |
 
-The Deep Survey also has a MER photometry catalog, `mer_catalogue_deep_survey_photometry` (26,008,743 rows), described in the same data product.
+The Deep Survey and Deep Mode also have MER photometry catalogs, `mer_catalogue_deep_survey_photometry` (26,008,743 rows) and `mer_catalogue_deep_mode_photometry` (3,493,331 rows), described in the same data product.
 
 ### 3.3 PHZ catalogs
 
 Original schemas: [PHZ output catalog data product](https://euclid.esac.esa.int/dr/dr1/dpdd/phzdpd/dpcards/phz_phzpfoutputcatalog.html) (`phz_photo_z`, `phz_galaxy_sed`, `phz_star_sed`) and [PHZ output for L3 data product](https://euclid.esac.esa.int/dr/dr1/dpdd/phzdpd/dpcards/phz_phzpfoutputforl3.html) (the other PHZ catalogs)
 
-| Table | `_deep_survey` | `_wide` |
-|---|---|---|
-| `phz_photo_z` | 51,550,740 | Not yet |
-| `phz_classification` | 51,550,740 | 847,313,811 |
-| `phz_physical_parameters` | 51,550,740 | 847,313,811 |
-| `phz_nir_physical_parameters` | 6,415,078 | 187,662,926 |
-| `phz_qso_physical_parameters` | 6,154,637 | 116,564,738 |
-| `phz_star_template` | 7,275,888 | 189,466,498 |
-| `phz_galaxy_sed` | Not in DR1 | 846,826,349 |
-| `phz_star_sed` | Not in DR1 | 12,275,216 |
+| Table | `_deep_survey` | `_deep_mode` | `_deep_visits` | `_wide` |
+|---|---|---|---|---|
+| `phz_photo_z` | 51,550,740 | 37,975,552 | 246,130,852 | 847,313,811 |
+| `phz_classification` | 51,550,740 | 37,975,552 | 246,130,852 | 847,313,811 |
+| `phz_physical_parameters` | 51,550,740 | 37,975,552 | 246,130,852 | 847,313,811 |
+| `phz_nir_physical_parameters` | 6,415,078 | 5,334,167 | 57,495,611 | 187,662,926 |
+| `phz_qso_physical_parameters` | 6,154,637 | 5,586,623 | 32,975,535 | 116,564,738 |
+| `phz_star_template` | 7,275,888 | 8,040,478 | 65,106,894 | 189,466,498 |
+| `phz_galaxy_sed` | Not in DR1 | Not in DR1 | 246,045,322 | 846,826,349 |
+| `phz_star_sed` | Not in DR1 | Not in DR1 | 4,056,084 | 12,275,216 |
 
 ### 3.4 SPE catalogs
 
 Original schemas: [SPE output catalog data product](https://euclid.esac.esa.int/dr/dr1/dpdd/spedpd/dpcards/spe_spepfoutputcatalog.html)
 
-| Table | `_deep` | `_wide_survey` | `_wide` |
-|---|---|---|---|
-| `spectro_z_spe_quality` | 51,930,919 | 875,837,267 | 933,172,778 |
-| `spectro_z_spe_classification` | 7,456,278 | 161,471,115 | 171,046,741 |
-| `spectro_z_spe_galaxy_candidates` | 36,910,593 | 800,614,053 | 848,016,459 |
-| `spectro_z_spe_star_candidates` | 13,622,726 | 277,528,395 | 293,737,969 |
-| `spectro_z_spe_qso_candidates` | 36,063,712 | 735,013,630 | 778,703,735 |
-| `spectro_line_features_spe_line_features` | 943,908,942 | 9,524,030,381 | 10,275,874,115 |
-| `spectro_line_features_spe_atomic_indices` | 402,756,480 | 3,033,760,428 | 3,329,048,376 |
-| `spectro_line_features_spe_molecular_indices` | 67,126,080 | 505,626,738 | 554,841,396 |
-| `spectro_line_features_spe_continuum_features` | 22,375,360 | 168,542,246 | 184,947,132 |
-| `spectro_model_spe_galaxy_models` | 36,936,097 | 800,701,396 | 848,103,802 |
-| `spectro_model_spe_star_models` | 13,629,798 | 277,559,167 | 293,768,741 |
-| `spectro_model_spe_qso_models` | 36,082,862 | 735,094,834 | 778,784,939 |
+| Table | `_deep` | `_deep_visits` | `_wide_survey` | `_wide` |
+|---|---|---|---|---|
+| `spectro_z_spe_quality` | 51,930,919 | 205,236,786 | 875,837,267 | 933,172,778 |
+| `spectro_z_spe_classification` | 7,456,278 | 36,646,251 | 161,471,115 | 171,046,741 |
+| `spectro_z_spe_galaxy_candidates` | 36,910,593 | 181,608,037 | 800,614,053 | 848,016,459 |
+| `spectro_z_spe_star_candidates` | 13,622,726 | 63,198,099 | 277,528,395 | 293,737,969 |
+| `spectro_z_spe_qso_candidates` | 36,063,712 | 167,028,816 | 735,013,630 | 778,703,735 |
+| `spectro_line_features_spe_line_features` | 943,908,942 | 2,164,255,335 | 9,524,030,381 | 10,275,874,115 |
+| `spectro_line_features_spe_atomic_indices` | 402,756,480 | 740,172,564 | 3,033,760,428 | 3,329,048,376 |
+| `spectro_line_features_spe_molecular_indices` | 67,126,080 | 123,362,094 | 505,626,738 | 554,841,396 |
+| `spectro_line_features_spe_continuum_features` | 22,375,360 | 41,120,698 | 168,542,246 | 184,947,132 |
+| `spectro_model_spe_galaxy_models` | 36,936,097 | 181,608,037 | 800,701,396 | 848,103,802 |
+| `spectro_model_spe_star_models` | 13,629,798 | 63,198,099 | 277,559,167 | 293,768,741 |
+| `spectro_model_spe_qso_models` | 36,082,862 | 167,028,816 | 735,094,834 | 778,784,939 |
 
 Unlike the MER and PHZ catalogs, most SPE catalogs contain multiple rows per object (identified by column `object_id`).
 For example, the galaxy redshift candidate tables contain several redshift estimates per object, ranked by the column `spe_rank` (0 = best candidate).
@@ -424,6 +423,6 @@ plt.show()
 
 ## About this notebook
 
-**Updated:** 2026-11-11
+**Updated:** 2026-12-07
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
