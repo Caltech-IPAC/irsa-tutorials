@@ -1,9 +1,0 @@
-# Libraries for the Euclid DR1 HATS catalogs notebooks.
-astropy
-astroquery>=0.4.11
-dask[distributed]
-lsdb>=0.8.1
-matplotlib
-numpy
-pandas
-s3fs
