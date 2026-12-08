@@ -129,8 +129,9 @@ Original schemas: [MER final catalog data product](https://euclid.esac.esa.int/d
 | `mer_catalogue` | 51,820,952 | 4,719,299 | 252,948,682 | 888,152,165 | 58,488,372 |
 | `mer_morphology` | 51,820,952 | 4,719,299 | 252,948,682 | 888,152,165 | 58,488,372 |
 | `mer_cutouts` | 51,820,952 | 4,719,299 | 252,948,682 | 888,152,165 | 58,488,372 |
+| `mer_catalogue_<suffix>_photometry` | 26,008,743 | 3,493,331 | Not in DR1 | Not in DR1 | Not in DR1 |
 
-The Deep Survey and Deep Mode also have MER photometry catalogs, `mer_catalogue_deep_survey_photometry` (26,008,743 rows) and `mer_catalogue_deep_mode_photometry` (3,493,331 rows), described in the same data product.
+For the photometry catalogs, the suffix goes before `_photometry` (for example, `mer_catalogue_deep_survey_photometry`).
 
 ### 3.3 PHZ catalogs
 
