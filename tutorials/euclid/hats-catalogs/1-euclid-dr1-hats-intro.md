@@ -64,7 +64,7 @@ Things to expect when working with these catalogs:
 - Looking up an object by its `object_id` can return more than one row.
   This includes lookups that use a catalog's index table (for example, LSDB's `id_search`), which return every row with that `object_id`.
 - It's often not clear how to join two catalogs when either or both contain duplicated `object_id`s. 
-  So the user must choose if they want to drop the duplicates, choose one of the possible permutations, accept all possible permutations, or make some other choice.
+  So the user must choose if they want to drop the duplicates, choose one of the possible combinations, accept all possible combinations, or make some other choice.
 - When an `object_id` value appears more than once in a given catalog, those rows might belong to different Euclid objects that are close enough on the sky to end up with the same object ID, or they might belong to different measurements for the same Euclid object.
     - Non-spectroscopy catalogs generally keep data for one Euclid object on one row, so duplicates there are likely to be different Euclid objects.
     - However, most spectroscopy catalogs separate one Euclid object into multiple rows (one row per redshift solution, for example), and may also contain different Euclid objects that happen to have the same `object_id`.
@@ -109,7 +109,6 @@ The tables below list each catalog and its number of rows.
 "Not in DR1" means Euclid DR1 does not contain that table.
 
 ### 3.1 SIR combined 1D spectra
-<!-- comment these lines out for all schemas if they block deployment on nov 12 -->
 Original schema: [SIR combined spectra data product](https://euclid.esac.esa.int/dr/dr1/dpdd/sirdpd/dpcards/sir_combinedspectra.html)
 
 | Table | Rows |
