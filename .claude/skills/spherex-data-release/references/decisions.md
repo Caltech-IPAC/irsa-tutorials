@@ -5,6 +5,7 @@
 - **Which releases to show:** decide case by case for each release.
   After DR1 the notebooks show DR1 and QR3 (`spherex_intro.md` and the SDT search both, and the TAP notebooks have no release filter).
 - **DOIs:** cite the DOI of each release the notebook actually loads.
+  Each release's overview page on IRSA lists its DOIs (e.g. the [QR overview](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/overview_qr.html) and [DR1 overview](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/overview_dr1.html)); check the DOIs there rather than copying them from another notebook.
 - **`bad_flags` in the Source Discovery Tool:** use the flag list that sets the supplement's CONTAINS_BAD_PIXEL warning (supplement v2.1, sec. 3.3 "Photometric Measurements", p. 45).
   This came from the SSDC developer who wrote the SDT.
   Do not use the shorter "flags for masking pixels for photometry calculations" list just above it.
@@ -40,6 +41,10 @@
   The SDT once took D4 as `results.group_by('energy_bandpassname').groups[3]`, which is D4 only if all six detectors have images at the position.
   DR1 at the demo position had D1, D2, D4 and D5, so it silently used D5 with every label still saying D4.
   Fixed for DR1 by matching `groups.keys` to `'SPHEREx-D4'`.
+- Don't take row `[0]` of an SIA result and assume it is a particular image.
+  The order of the rows changes as new data are ingested, so the first row can silently become a different image.
+  After DR1 the intro's first row became a Detector 1 image while the text described Detector 2 (#426).
+  Pin a specific image by `obs_id` and `energy_bandpassname` instead (#427 does this for the intro).
 - The SDT's sec. 12.1 measures a hard-coded SExtractor source number (`selected_ids = [65]`).
   The numbering changes whenever the images change, so check the number on every release, including release day.
   For DR1 it was left as 65 (a real source, mid-brightness) with a release-day check.
@@ -50,6 +55,9 @@
   Its SPHEREx cutout cell could still be tested: take the exposures production MOST returns, find the new-release file with the same observation ID (`level2_<week>_<n>_<det>`) on the pre-release IBE, and run the cell on it.
 
 ## Release-day checklist (DR1's final shape)
+
+For DR1, steps 2 and 3 were missed: the SDT kept its old DOI, and `spherex_cutouts.md`, `spherex_intro.md` and `spherex_psf.md` changed without their `**Updated:**` dates being bumped.
+Check both carefully on release day.
 
 1. Confirm the release is live: `scripts/check_release.sh <rel>`.
    Check the SIA collection names in the intro and SDT, and confirm production SIA rows have `cloud_access`.

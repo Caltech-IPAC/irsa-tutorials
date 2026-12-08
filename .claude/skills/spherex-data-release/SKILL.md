@@ -51,6 +51,7 @@ Keep each one short and specific.
   Will the data be on a staging S3 bucket, and when does it move to the public one?
 - **IRSA** (DOIs): the DOI for the new release.
   It is usually not available until close to release.
+  Once it exists, the release's overview page on IRSA lists it.
 - **SSDC**: a copy of the new Explanatory Supplement, or confirmation that the online one is current.
   Ask about any new FLAGS bits and which ones should count as bad for photometry.
 
@@ -65,7 +66,8 @@ Write the notebooks with production URLs and the new release's names, as they sh
 Never put test hosts or test switches in the notebooks; `scripts/run_release_test.py` points a copy at the pre-release host instead.
 In order of how early they can be done:
 
-1. TAP notebooks (`spherex_cutouts.md`, `spherex_psf.md`, SDT sec. 12, the spectrophotometry tool): testable as soon as the release is in TAP on a pre-release host.
+1. TAP notebooks (`spherex_cutouts.md`, `spherex_psf.md`, SDT sec. 12): testable as soon as the release is in TAP on a pre-release host.
+   The spectrophotometry tool also queries TAP, but it reads its files from S3 with `s3fs`, so it can be tested only once the data is in the bucket it reads (see step 5).
 2. Header-driven code and text: open one new-release image and compare its extensions, FLAGS `MSKN*` keywords and `L2 N_*` counts with what the notebooks say and parse (see touchpoints).
    New flags or renamed keywords break code silently: the DR1 photometry recorded no flags at all until the parser was fixed.
 3. SIA notebooks (`spherex_intro.md`, SDT secs. 6-11): use the collection names IRSA gives, and confirm them on the pre-release host as soon as they are loaded (`check_release.sh` lists them).
@@ -80,7 +82,7 @@ Ask before committing, and say in the plan what each commit did.
 Run whole notebooks, not selected cells.
 A DR1 test that ran only some cells of the Source Discovery Tool, with a 2MASS star standing in for secs. 9-11, passed while sec. 6 was silently picking a D5 image instead of D4 (see decisions.md).
 
-`scripts/run_release_test.py` copies each notebook's folder, points the copy at the pre-release host (TAP, SIA, cutout and HiPS URLs, `s3://nasa-irsa-spherex/` reads through that host's IBE mirror, and Firefly through that host's viewer), executes every cell and lists the errors.
+`scripts/run_release_test.py` copies each notebook's folder, points the copy at the pre-release host (TAP, SIA, cutout and HiPS URLs, reads from `s3://nasa-irsa-spherex/` or a staging bucket through that host's IBE mirror, and Firefly through that host's viewer), executes every cell and lists the errors.
 Run each notebook in a kernel made from its own conda env, so the test also checks that the env works.
 For example, for the SDT (its env includes SExtractor):
 
@@ -94,6 +96,7 @@ python .claude/skills/spherex-data-release/scripts/run_release_test.py \
 
 Run it with any Python that has `jupytext` and `nbclient`.
 Notebooks that share an env can be listed together.
+It exits with status 1 if any cell, including its own setup cell, raised an error.
 It does not redirect S3 reads made through `s3fs` or `https://<bucket>.s3.amazonaws.com` URLs (the spectrophotometry tool), so those notebooks can be tested only once the data is in the bucket they read.
 
 Then open the executed copies and check the results, not just the error count.
