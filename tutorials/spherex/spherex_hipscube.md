@@ -121,7 +121,13 @@ There are two URLs:
 
 ```{code-cell} ipython3
 hips_url = "https://irsa.ipac.caltech.edu/data/hips/SPHEREx/spherex_allsky_cube"
-hips_data_url = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/hips5_cube/hips_20261026"
+#hips_data_url = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/hips5_cube/hips_20261026" # IRSA access
+hips_data_url = "https://nasa-irsa-spherex.s3.amazonaws.com/dr1/hips5_cube/hips_20261026" # Cloud access
+```
+
+```{note}
+This tutorial uses the SPHEREx cube data in the Cloud. You can also use the version at IRSA by choosing
+`hips_data_url = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/hips5_cube/hips_20261026"`.
 ```
 
 We can first load the HiPS properties from the `properties` metadata. For this, we have to retrieve the HiPS from the above URL. We do this by using the `requests` library.
@@ -183,7 +189,14 @@ dec = 51.3404038*u.degree
 Now start the Firefly server.
 
 ```{code-cell} ipython3
-fc = FireflyClient.make_client(url="https://irsa.ipac.caltech.edu/irsaviewer")
+#firefly_server_url = "https://irsa.ipac.caltech.edu/irsaviewer" # IRSA access
+firefly_server_url = "https://irsacloud.ipac.caltech.edu/firefly/" # Cloud access
+fc = FireflyClient.make_client(url=firefly_server_url)
+```
+
+```{note}
+This tutorial uses the Firefly server on the Cloud. You can also use the version at IRSA by choosing
+`hips_data_url = "firefly_server_url = "https://irsacloud.ipac.caltech.edu/firefly/"`.
 ```
 
 Now, we open the HiPS All-Sky Mosaic Cube in Firefly. We can also define the field of view of the visualizer.
@@ -268,7 +281,6 @@ Now that we know the Healpix pixel number, we can construct the URL leading to t
 
 ```{code-cell} ipython3
 dirid = (ipix // 10000) * 10000
-#cube_url = posixpath.join(hips_data_url, f"Norder{Norder}", f"Dir{dirid}", f"Npix{ipix}", f"Npix{ipix}_cube.fits")
 cube_url = posixpath.join(hips_data_url, f"Norder{Norder}", f"Dir{dirid}", f"Npix{ipix}_cube.fits")
 print(f"Cube URL: {cube_url}")
 ```
@@ -816,12 +828,8 @@ fc_spec.show_table(file_input=phot_table_firefly,
 
 ## About this notebook
 
-**Updated:** 4 November 2026
+**Updated:** 8 December 2026
 
 **Contact:** Contact [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html) with questions or problems.
 
 **Runtime:** This notebook takes about 1-3 minutes to run to completion on a machine with 16GB RAM and 4 CPU. Note that the run time depends mostly on your internet connection, as the FITS cube (~300 MB) has to be downloaded by `astropy.io.fits`.
-
-```{code-cell} ipython3
-
-```
