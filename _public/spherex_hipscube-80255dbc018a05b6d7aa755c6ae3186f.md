@@ -194,7 +194,7 @@ fc = FireflyClient.make_client(url=firefly_server_url)
 
 ```{note}
 This tutorial uses the Firefly server on the Cloud. You can also use the version at IRSA by choosing
-`hips_data_url = "firefly_server_url = "https://irsacloud.ipac.caltech.edu/firefly/"`.
+`firefly_server_url = "https://irsa.ipac.caltech.edu/irsaviewer/"`.
 ```
 
 Now, we open the HiPS All-Sky Mosaic Cube in Firefly. We can also define the field of view of the visualizer.
