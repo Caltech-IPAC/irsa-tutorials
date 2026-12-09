@@ -23,6 +23,7 @@ tutorials/euclid/2_Euclid_intro_MER_catalog.md
 tutorials/euclid/4_Euclid_intro_PHZ_catalog.md
 tutorials/euclid/5_Euclid_intro_SPE_catalog.md
 tutorials/euclid/hats-catalogs/1-euclid-dr1-hats-intro.md
+tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra.md
 tutorials/euclid/hats-catalogs/1-euclid-q1-hats-intro.md
 tutorials/euclid/hats-catalogs/4-euclid-q1-hats-magnitudes.md
 tutorials/euclid/euclid-cloud-access.md
