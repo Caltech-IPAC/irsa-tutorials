@@ -121,7 +121,6 @@ There are two URLs:
 
 ```{code-cell} ipython3
 hips_url = "https://irsa.ipac.caltech.edu/data/hips/SPHEREx/spherex_allsky_cube"
-#hips_data_url = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/hips5_cube/hips_20261026" # IRSA access
 hips_data_url = "https://nasa-irsa-spherex.s3.amazonaws.com/dr1/hips5_cube/hips_20261026" # Cloud access
 ```
 
@@ -189,7 +188,6 @@ dec = 51.3404038*u.degree
 Now start the Firefly server.
 
 ```{code-cell} ipython3
-#firefly_server_url = "https://irsa.ipac.caltech.edu/irsaviewer" # IRSA access
 firefly_server_url = "https://irsacloud.ipac.caltech.edu/firefly/" # Cloud access
 fc = FireflyClient.make_client(url=firefly_server_url)
 ```
