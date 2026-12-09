@@ -320,7 +320,7 @@ The two work differently: spectrumDM returns one spectrum per request, while LSD
 So we compare them on the same spectra: all the spectra of one file of the catalog.
 
 First, LSDB loads all the spectra of one file.
-This cell takes about 30 seconds to run.
+This cell takes about 40 seconds to run.
 
 ```{code-cell} ipython3
 %%time
@@ -329,7 +329,7 @@ file_ids = load(spectra_catalog.pixel_search(pixel))["object_id"]  # Keep only t
 print(f"{len(file_ids):,} spectra")
 ```
 
-When we ran this notebook, LSDB loaded the 111,262 spectra of this file in about 30 seconds.
+When we ran this notebook, LSDB loaded the 111,262 spectra of this file in about 40 seconds.
 
 To time spectrumDM, we read spectra the way the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) does: we found the file and HDU of each spectrum in IRSA's association table with TAP, and read each spectrum with one request.
 In our tests, on spectra of this file and on other spectra, spectrumDM took about 0.35 to 1.5 seconds per spectrum one request at a time, and about 0.04 to 0.17 seconds per spectrum with 16 requests at a time; the times vary from test to test.
@@ -460,7 +460,7 @@ lens_spectra = lens_region.crossmatch(
 )
 ```
 
-This cell takes about 3 minutes to run.
+This cell takes about 2.5 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -472,7 +472,7 @@ print(
 )
 ```
 
-TODO(rerun): We find spectra for N of the M lens candidates in the region.
+We find spectra for 274 of the 276 lens candidates in the region.
 Each row is one spectrum, with the lens candidate it was matched to (`Unique_Identifier`) and its distance from the candidate's position, in arcseconds (`_dist_arcsec`).
 
 ```{code-cell} ipython3
@@ -496,6 +496,7 @@ print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object
 ```
 
 We build the query; `id_search` prints the list of IDs it searches for, which we hide.
+This cell takes about 2 minutes to run, while `id_search` looks up the IDs in the index table to find the files that hold them.
 
 ```{code-cell} ipython3
 with contextlib.redirect_stdout(io.StringIO()):
@@ -504,7 +505,7 @@ print(f"The query reads {lens_id_search.npartitions} files of the spectra catalo
 ```
 
 Then we run it.
-This cell takes about 4 minutes to run.
+This cell takes about 2.5 minutes to run.
 LSDB also prints a warning about the estimated size of the files it reads; the result itself is small.
 
 ```{code-cell} ipython3
@@ -524,8 +525,8 @@ id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 ```
 
 Sections 6 and 7 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
-The cross match also works for the candidates without a MER `object_id`.
-`id_search` is not faster here than the cross match, because it also reads whole files (39 here, to keep 259 spectra), after looking up the IDs in the index table.
+The cross match also works for the candidates without a MER `object_id`, so it finds spectra for 274 of the 276 candidates, against 259 of 260 for `id_search`.
+`id_search` is not faster here than the cross match (about 4 minutes in all, against about 2.5), because it first looks up the IDs in the index table and then also reads whole files (39 here, to keep 259 spectra).
 
 +++
 
@@ -677,7 +678,7 @@ Each row is one spectrum, with the redshift `spe_z` of its galaxy.
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the spectra loaded in Section 8.5.
+Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 8,800 spectra of 4,399 galaxies loaded in Section 8.5.
 We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
@@ -743,10 +744,10 @@ The table below summarizes the queries of this notebook, with their approximate 
 | Case | Starting point | Result | LSDB (up to 4 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
-| 2 | List of 276 positions (Section 6) | TODO(rerun) spectra | about 3 minutes | TODO(rerun) |
-| 3 | List of 260 object IDs (Section 7) | 259 spectra | about 4 minutes | 1.5 to 6 minutes / 10 to 45 seconds |
+| 2 | List of 276 positions (Section 6) | 274 spectra | about 2.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
+| 3 | List of 260 object IDs (Section 7) | 259 spectra | about 4 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
 | 4 | Object properties, Deep Survey (Section 8.4) | 80,432 galaxies, without their spectra | about 1.5 minutes | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The same galaxies within 0.6 degrees (Sections 8.5 and 9) | TODO(rerun) spectra | about 3 minutes | TODO(rerun) |
+| 4 (stack) | The same galaxies within 0.6 degrees (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | about 3 minutes | 50 minutes to 4 hours / 6 to 25 minutes |
 
 The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
