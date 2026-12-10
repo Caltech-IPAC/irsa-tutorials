@@ -301,7 +301,6 @@ We keep the VIS mosaic, which we use for the cutouts and in Firefly below:
 
 ```{code-cell} ipython3
 vis_mosaic = science_images[science_images['energy_bandpassname'] == 'VIS'][0]
-filename = vis_mosaic['access_url']
 ```
 
 The MER mosaics are large, so we read only a 5 x 5 arcmin cutout of the VIS mosaic directly from the cloud, without downloading the full file (see the [MER mosaics notebook](1_Euclid_intro_MER_images.md) for more details on the cloud access).
@@ -563,12 +562,12 @@ fc = FireflyClient.make_client('https://irsa.ipac.caltech.edu/irsaviewer')
 
 ### Visualize the FITS image with Firefly
 
-After initializing the client, we can directly use the FITS image file URL to visualize it in Firefly.
+After initializing the client, we can directly use the S3 path of the VIS mosaic (`s3_path` from above) to visualize it in Firefly, which retrieves the file itself.
 
 Note this can take a while to upload the full MER image.
 
 ```{code-cell} ipython3
-fc.show_fits_image(filename)
+fc.show_fits_image(s3_path)
 ```
 
 ### Display the table as an overlay on the FITS image

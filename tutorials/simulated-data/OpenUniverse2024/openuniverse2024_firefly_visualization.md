@@ -610,49 +610,13 @@ fc = FireflyClient.make_client(url="https://irsacloud.ipac.caltech.edu/firefly")
 fc.reinit_viewer() # to clean the state, if this cell ran earlier
 ```
 
-### Define a function that returns the URL for a given S3 filepath
-Since the OpenUniverse2024 data are in a public S3 bucket, any file can also be reached over HTTPS. Firefly loads images and catalogs by URL rather than by S3 path, so we use this helper throughout the rest of the notebook.
-
-```{code-cell} ipython3
----
-jupyter:
-  source_hidden: true
-tags: [hide-cell]
----
-def https_url(s3_fpath):
-    """Convert an S3 path into a public HTTPS URL.
-
-    Parameters
-    ----------
-    s3_fpath : str
-        Path of the form ``'bucket/key'``.
-
-    Returns
-    -------
-    str
-        HTTPS URL for the same file.
-    """
-    if s3_fpath is None:
-        return None
-
-    s3_fpath_without_bucket = s3_fpath.split('/', 1)[1]
-    return f"https://{BUCKET_NAME}.s3.amazonaws.com/{s3_fpath_without_bucket}"
-```
-
-Let's generate URL for the Rubin image we plotted above. Clicking on the returned URL will allow you to download this image locally, but this is not required for the rest of the tutorial.
-
-```{code-cell} ipython3
-image_s3_fpath_rubin = image_rubin['fpath']
-https_url(image_s3_fpath_rubin)
-```
-
 ### Send the simulated Rubin image to Firefly using show_fits_image
 
-For displaying the FITS image of the Rubin visit in Firefly, we use [`show_fits_image`](https://caltech-ipac.github.io/firefly_client/api/firefly_client.FireflyClient.html#firefly_client.FireflyClient.show_fits_image):
+For displaying the FITS image of the Rubin visit in Firefly, we use [`show_fits_image`](https://caltech-ipac.github.io/firefly_client/api/firefly_client.FireflyClient.html#firefly_client.FireflyClient.show_fits_image). Since the OpenUniverse2024 data are in a public S3 bucket, we can pass the S3 path of the image (prefixed with `s3://`) directly to Firefly, which retrieves the file itself:
 
 ```{code-cell} ipython3
 image_ff_id_rubin = 'rubin-image-filter-r'
-fc.show_fits_image(file_input=https_url(image_s3_fpath_rubin),
+fc.show_fits_image(file_input=f"s3://{image_rubin['fpath']}",
                    plot_id=image_ff_id_rubin,
                    Title=f"Rubin {filter_rubin}"
              )
@@ -692,7 +656,7 @@ Now let's pull up the Roman exposure itself, using the same [`show_fits_image`](
 
 ```{code-cell} ipython3
 image_ff_id_roman = 'roman-image-filter-h158'
-fc.show_fits_image(file_input=https_url(image_roman['fpath']),
+fc.show_fits_image(file_input=f"s3://{image_roman['fpath']}",
                    plot_id=image_ff_id_roman,
                    Title=f"Roman {filter_roman}"
              )
@@ -752,7 +716,7 @@ cat_filters
 You can visualize catalogs interactively with Firefly using [`show_table`](https://caltech-ipac.github.io/firefly_client/api/firefly_client.FireflyClient.html#firefly_client.FireflyClient.show_table). This capability can take many parameters. Here we will simply send our catalog to Firefly so that we can (a) see an interactive table; (b) see this table plotted over the image that we've already sent; and (c) use the GUI to quickly create exploratory plots. See if you can use the GUI to quickly determine approximately how many galaxies cover the Roman exposure and what the redshift distribution of these galaxies is.
 
 ```{code-cell} ipython3
-fc.show_table(file_input=https_url(pointsource_cat_path),
+fc.show_table(file_input=f"s3://{pointsource_cat_path}",
               title='Stars Catalog',
               tbl_id='stars_cat',
               filters=" AND ".join(cat_filters))
@@ -762,7 +726,7 @@ fc.show_table(file_input=https_url(pointsource_cat_path),
 gal_cat_tbl_id = 'galaxy_cat'
 
 # may take ~1.25min, because galaxy catalog is a big file
-fc.show_table(file_input=https_url(galaxy_cat_path),
+fc.show_table(file_input=f"s3://{galaxy_cat_path}",
               title='Galaxy Catalog',
               tbl_id=gal_cat_tbl_id,
               filters=" AND ".join(cat_filters))
@@ -940,7 +904,7 @@ For this we will use [`show_fits_3color`](https://caltech-ipac.github.io/firefly
 
 ```{code-cell} ipython3
 three_color_params = [{
-    'URL': https_url(roman_fpaths[filter_roman]),
+    'URL': f"s3://{roman_fpaths[filter_roman]}",
     'Title': "Roman 3 color"
 } for filter_roman in ROMAN_RGB_FILTERS]
 
