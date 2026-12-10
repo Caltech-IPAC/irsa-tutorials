@@ -842,7 +842,7 @@ plot_spectrum(wvl, bdw, flx, var, abmags, abmag_errs, n_bad, type="magnitude",
 - The Source Discovery Tool aperture photometry functions are adapted from code by Zafar Rustamkulov.
 - [Caltech/IPAC-IRSA](https://irsa.ipac.caltech.edu/)
 
-This work has made use of the NASA/IPAC Infrared Science Archive, which is funded by the National Aeronautics and Space Administration and operated by the California Institute of Technology. We acknowledge support from the SPHEREx project under a contract from the NASA/Goddard Space Flight Center to the California Institute of Technology. This research was partly carried out at the California Institute of Technology under a contract with the National Aeronautics and Space Administration (80GSFC18C0011).  The DOI for SPHEREx QR2 data is 10.26131/IRSA629 (https://doi.org/10.26131/IRSA629).
+This work has made use of the NASA/IPAC Infrared Science Archive, which is funded by the National Aeronautics and Space Administration and operated by the California Institute of Technology. We acknowledge support from the SPHEREx project under a contract from the NASA/Goddard Space Flight Center to the California Institute of Technology. This research was partly carried out at the California Institute of Technology under a contract with the National Aeronautics and Space Administration (80GSFC18C0011).  The DOIs for the SPHEREx data used here are [10.26131/IRSA678](https://www.ipac.caltech.edu/doi/10.26131/IRSA678) for DR1 Spectral Images and [10.26131/IRSA662](https://www.ipac.caltech.edu/doi/10.26131/IRSA662) for QR3.
 
 +++
 
@@ -851,6 +851,6 @@ This work has made use of the NASA/IPAC Infrared Science Archive, which is funde
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html) with questions
 or problems.
 
-**Updated:** 18 February 2026
+**Updated:** 3 December 2026
 
 **Runtime:** approximately 5 minutes
