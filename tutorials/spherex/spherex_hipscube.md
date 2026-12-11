@@ -120,13 +120,14 @@ There are two URLs:
 * The second one (hereafter `hips_data_url`) links to the data behind the AllSky Cube. This URL is used when we access the FITS cube directly (Section 6)
 
 ```{code-cell} ipython3
-hips_url = "https://irsa.ipac.caltech.edu/data/hips/SPHEREx/spherex_allsky_cube"
+#hips_url = "https://irsa.ipac.caltech.edu/data/hips/SPHEREx/spherex_allsky_cube"
+hips_url = "https://nasa-irsa-spherex.s3.amazonaws.com/dr1/spherex_allsky_cube" # Cloud access
 hips_data_url = "https://nasa-irsa-spherex.s3.amazonaws.com/dr1/hips5_cube/hips_20261026" # Cloud access
 ```
 
 ```{note}
 This tutorial uses the SPHEREx cube data in the Cloud. You can also use the version at IRSA by choosing
-`hips_data_url = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/hips5_cube/hips_20261026"`.
+`hips_url = "https://irsa.ipac.caltech.edu/data/hips/SPHEREx/spherex_allsky_cube"` and `hips_data_url = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/hips5_cube/hips_20261026"`.
 ```
 
 We can first load the HiPS properties from the `properties` metadata. For this, we have to retrieve the HiPS from the above URL. We do this by using the `requests` library.
@@ -807,7 +808,7 @@ Note that you can use the same Firefly client that we used above (`fc`). In that
 ```
 
 ```{code-cell} ipython3
-fc_spec = FireflyClient.make_client(url="https://irsa.ipac.caltech.edu/irsaviewer")
+fc_spec = FireflyClient.make_client(url=firefly_server_url)
 ```
 
 And finally, we can load the spectrum.
