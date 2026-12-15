@@ -711,4 +711,4 @@ Keep in mind, besides the three rules at the top of this notebook:
 
 **Contact:** [the IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html) with questions or reporting problems.
 
-**Runtime:** As of the date above, this notebook takes about 5 to 15 minutes, depending on the load of the IRSA services, to run to completion on a machine with 8GB RAM and 4 CPU.
+**Runtime:** As of the date above, this notebook takes from about 2 minutes to 20 minutes or more, depending on the load of the IRSA services, to run to completion on a machine with 8GB RAM and 4 CPU. Nearly all of that time is spent waiting for the TAP queries.
