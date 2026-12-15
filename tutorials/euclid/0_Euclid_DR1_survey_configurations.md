@@ -551,7 +551,7 @@ same_id2 = first['object_id'][matched2] == second['object_id'][index2[matched2]]
 print(f"Matched pairs with the same object_id: {np.sum(same_id2)}")
 ```
 
-The sources of one part that have no counterpart in the other are mostly uncertain detections, with a higher `spurious_prob` than the matched ones, and the match is worst close to NGC 6505 itself.
+Not every source of the first part has a counterpart in the second, because each part is detected and cataloged on its own.
 To work with the `wide_mode` table in the self-calibration field, select a single value of `patch_id_list`, so that each source appears once:
 
 ```{code-cell} ipython3
