@@ -635,7 +635,7 @@ def count_sources(config, coord, radius):
             f"FROM euclid_dr1_mer_catalogue_{config} AS mer {' '.join(joins)} "
             "WHERE CONTAINS(POINT('ICRS', mer.ra, mer.dec), "
             f"CIRCLE('ICRS', {coord.ra.deg}, {coord.dec.deg}, {radius.to_value(u.deg)})) = 1")
-    return [int(n) for n in Irsa.query_tap(adql).to_table()[0]]
+    return [int(n) for n in Irsa.query_tap(adql, async_job=True).to_table()[0]]
 
 
 rows = []
