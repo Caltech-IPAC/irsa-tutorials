@@ -434,7 +434,8 @@ plt.show()
 ```
 
 The two catalogs agree at bright magnitudes, and the deep one continues about one magnitude fainter.
-The Deep Field South has been observed 10 times in DR1; the Deep Survey will become much deeper in later releases.
+The Deep Field South has been observed 10 times in DR1, out of the 45 passes planned in total.
+The Deep Fields North and Fornax are at 11 of 40 and 2 of 52 passes (Table 1 of Tereno et al. 2026), so the Deep Survey will become much deeper in later releases.
 
 +++
 
