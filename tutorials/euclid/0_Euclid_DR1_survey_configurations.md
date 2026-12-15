@@ -14,7 +14,7 @@ authors:
   - name: ENSCI team
 ---
 
-# Euclid DR1: Which Catalog Table Should I Use? Wide, Deep, Survey, and Mode
+# Euclid DR1: Guide to the Wide and Deep Catalog Tables
 
 +++
 
