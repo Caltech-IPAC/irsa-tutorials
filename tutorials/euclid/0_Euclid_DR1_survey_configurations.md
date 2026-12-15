@@ -84,7 +84,7 @@ The table names combine two independent ideas:
 | `wide_mode` | Wide processing of fields outside the Wide Survey: calibration fields and fields observed before the survey started. | TAP and HATS |
 | `deep_visits` | Wide processing of each individual pass over the three Euclid Deep Fields (11, 10, and 2 passes over the Deep Fields North, South, and Fornax in DR1). Each pass has the depth of a Wide Survey observation, and a source has one entry per pass. | HATS only |
 
-The PHZ and SPE tables follow the MER configurations, but not with the same suffixes: see section 6.
+The PHZ and SPE tables follow the MER configurations, but not with the same suffixes: see [section 6](#euclid-dr1-configs-phz-spe).
 
 Three rules will keep you out of trouble, and the rest of this notebook demonstrates each of them:
 
@@ -94,7 +94,7 @@ Three rules will keep you out of trouble, and the rest of this notebook demonstr
 
 ```{note}
 This notebook queries IRSA's TAP service, which has the first four survey configurations, and demonstrates those.
-The fifth, `deep_visits`, is served by IRSA as HATS Parquet catalogs only, together with a few PHZ and SPE tables that are not in TAP (section 6).
+The fifth, `deep_visits`, is served by IRSA as HATS Parquet catalogs only, together with a few PHZ and SPE tables that are not in TAP ([section 6](#euclid-dr1-configs-phz-spe)).
 The [DR1 HATS catalogs notebook](hats-catalogs/1-euclid-dr1-hats-intro.md) lists them and shows how to read them.
 ```
 
@@ -162,7 +162,7 @@ for function, label in [('_mer_', 'MER'), ('_phz_', 'PHZ'), ('_spectro_', 'SPE')
 MER has four survey configurations in TAP.
 The two deep configurations each come with a companion `_photometry` table, which holds the additional external bands that are only available in the deep and auxiliary fields (for example Spitzer/IRAC, GALEX, VISTA, and the Subaru intermediate bands); the wide configurations have no such companion.
 PHZ has only two, `wide` and `deep_survey`, and SPE has `wide_survey` and `deep`.
-We will see in section 6 what these contain.
+We will see in [section 6](#euclid-dr1-configs-phz-spe) what these contain.
 
 ```{tip}
 The four MER tables have the same columns, so a query written for one of them runs on the others.
@@ -172,6 +172,7 @@ The PHZ tables differ, because the `wide` and `deep_survey` ones are made by dif
 
 +++
 
+(euclid-dr1-configs-sky)=
 ## 2. Where on the sky is each survey configuration?
 
 +++
@@ -183,7 +184,7 @@ We read the four MOCs from IRSA's cloud bucket.
 ```{note}
 Everything in this section is for the MER tables only: the areas, the overlaps, the maps, and the position look-up.
 There are no such coverage maps for the individual PHZ and SPE tables.
-A PHZ or SPE table only has entries for sources of the MER tables it is joined to (section 6), so it has none where those MER tables have no coverage.
+A PHZ or SPE table only has entries for sources of the MER tables it is joined to ([section 6](#euclid-dr1-configs-phz-spe)), so it has none where those MER tables have no coverage.
 ```
 
 ```{code-cell} ipython3
@@ -367,7 +368,7 @@ for name, coord in positions.items():
 
 The Rubin position is the center of one of the two pointings with which Rubin covers the Euclid Deep Field South as a deep drilling field ([Rubin DP2 observations](https://dp2.lsst.io/overview/observations.html)); it is in both the Wide Survey and the Deep Survey tables.
 
-Whether a position also has photometric redshifts or spectroscopic measurements depends on the survey configuration: see section 6.
+Whether a position also has photometric redshifts or spectroscopic measurements depends on the survey configuration: see [section 6](#euclid-dr1-configs-phz-spe).
 
 ```{tip}
 A cone search of the `wide_survey` table returns nothing in most of the Euclid Deep Fields North and Fornax, because these two fields have no Wide Survey catalog in DR1.
@@ -596,6 +597,7 @@ The other two `deep_mode` fields, CDFS and AEGIS, have a single value of `patch_
 
 +++
 
+(euclid-dr1-configs-phz-spe)=
 ## 6. Which PHZ and SPE tables go with which MER table?
 
 +++
@@ -679,8 +681,8 @@ See the [DR1 HATS catalogs notebook](hats-catalogs/1-euclid-dr1-hats-intro.md).
 | A source in the Deep Field North or Fornax at the depth of the Wide Survey, or the individual passes over a Deep Field | `deep_visits` (HATS only), one pass (`patch_id_list`) at a time |
 | Repeated measurements of the self-calibration field | `wide_mode`, one value of `patch_id_list` at a time |
 | Sources in one of the other calibration fields or fields observed before the survey started | `wide_mode` |
-| To know which MER tables cover a position | The MOCs of section 2 |
-| The PHZ and SPE tables that go with a MER table | The table of section 6 |
+| To know which MER tables cover a position | The MOCs of [section 2](#euclid-dr1-configs-sky) |
+| The PHZ and SPE tables that go with a MER table | The table of [section 6](#euclid-dr1-configs-phz-spe) |
 
 Keep in mind, besides the three rules at the top of this notebook:
 
