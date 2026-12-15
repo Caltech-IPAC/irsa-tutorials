@@ -567,7 +567,7 @@ Most of the `wide_mode` fields are deeper than the Wide Survey; only the PN fiel
 In the `wide_mode` table, `object_id` alone does not identify a row uniquely over the whole table; the pair (`object_id`, `patch_id_list`) does.
 ```
 
-### The same can happen in `deep_mode`: COSMOS
+### Repeated entries in `deep_mode`: COSMOS
 
 The `deep_mode` table is not free of this either.
 We repeat the test in COSMOS:
