@@ -9,7 +9,7 @@ dependencies:
     # ---- spherex-pipelines dependencies
     - astrometry  # must install astrometry before spherex-pipelines. Not available on PyPI.
     - alive-progress
-    - astropy
+    - astropy-base
     - click>8.3.0  # pin required by spherex-pipelines.
     - gwcs
     - healpy>=1.17.1  # pin required by spherex-pipelines
@@ -36,6 +36,7 @@ dependencies:
     - tqdm
     # ---- Additional libraries used in Spectrophotometry Tool notebook
     - astroquery
+    - fsspec
     - pyvo
     - specutils
     - s3fs
