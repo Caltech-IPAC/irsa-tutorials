@@ -78,6 +78,7 @@ An object can have more than one spectrum, for example a red grism and a blue gr
 
 ### 1.2 Runtime
 
+We ran this notebook on [Fornax](https://docs.fornax.sciencecloud.nasa.gov/), NASA Astrophysics' cloud-based science platform; to get started, see the [Fornax Quick Start Guide](https://docs.fornax.sciencecloud.nasa.gov/quick-start/).
 This notebook takes about 15 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 The text above each slow cell gives roughly how long it takes.
 On a server with less memory, the Dask workers can run out of memory.
@@ -102,8 +103,6 @@ Elsewhere, you can install them with the commented line below.
 ```
 
 ```{code-cell} ipython3
-import contextlib  # Hide the list of IDs that id_search prints
-import io  # Hide the list of IDs that id_search prints
 import logging
 import os  # Number of CPUs for the Dask workers
 import zipfile  # Read the lens catalog from Zenodo
@@ -115,8 +114,6 @@ import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from astropy.utils.data import download_file  # Download the lens catalog from Zenodo
 from dask.distributed import Client  # Run LSDB queries in parallel
-from distributed.system import MEMORY_LIMIT  # Memory available to the Dask workers
-from IPython.display import HTML, display
 ```
 
 ## 3. Catalog Paths and Helper Functions
@@ -212,42 +209,42 @@ def one_row_per_object(catalog):
     return catalog.map_partitions(lambda partition: partition.drop_duplicates("object_id"))
 
 
-def dask_client(catalog, max_workers=4):
-    """Start a Dask client with single-threaded workers that share the memory equally.
+def dask_client(catalog, n_workers=None):
+    """Start a Dask client with single-threaded workers.
 
-    Also displays a link to the Dask dashboard, where you can follow the progress.
+    Also prints a link to the Dask dashboard, where you can follow the progress.
 
     Parameters
     ----------
     catalog : lsdb.Catalog
         Catalog query that the client will run; there are no more workers than partitions.
-    max_workers : int, optional
-        Maximum number of workers. Default 4.
+    n_workers : int, optional
+        Number of workers. Default: two thirds of the CPUs (10 on a server with 16 CPUs).
 
     Returns
     -------
     dask.distributed.Client
         The client. Use it in a ``with`` block so that it closes at the end.
     """
-    # No more workers than CPUs, or than partitions to work on (but at least one, for an empty query).
-    n_workers = min(max_workers, os.cpu_count(), max(catalog.npartitions, 1))
-    # Split all the available memory between the workers. With memory_limit="auto", each worker
-    # would only get the share of the memory that matches its share of the CPUs.
-    memory_limit = MEMORY_LIMIT // n_workers
-    client = Client(n_workers=n_workers, threads_per_worker=1, memory_limit=memory_limit)
-    # On Fornax the link is relative to the Fornax address; as an HTML link, the browser completes it.
-    link = f'<a href="{client.dashboard_link}" target="_blank">Dask dashboard</a>'
-    display(HTML(f"Monitor progress in the {link}."))
+    if n_workers is None:
+        n_workers = os.cpu_count() // 3 * 2
+    # No more workers than partitions to work on (but at least one, for an empty query or a small server).
+    n_workers = max(min(n_workers, catalog.npartitions), 1)
+    # memory_limit=None: no memory limit per worker, so that a worker with a large partition is not stopped.
+    client = Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None)
+    print(f"You can monitor progress in the Dask dashboard at {client.dashboard_link}")
     return client
 
 
-def load(catalog):
-    """Load a catalog query into memory, with up to 4 Dask workers.
+def load(catalog, n_workers=None):
+    """Load a catalog query into memory, with Dask workers.
 
     Parameters
     ----------
     catalog : lsdb.Catalog
         Catalog query to compute.
+    n_workers : int, optional
+        Number of Dask workers. Default: two thirds of the CPUs (see ``dask_client``).
 
     Returns
     -------
@@ -255,12 +252,12 @@ def load(catalog):
         The result, with one row per catalog row.
     """
     # The client is closed at the end of the `with` block, which frees the workers' memory.
-    with dask_client(catalog):
+    with dask_client(catalog, n_workers):
         return catalog.compute()
 
 
-def save(catalog, path):
-    """Save a catalog query to local disk as a HATS catalog, with up to 4 Dask workers.
+def save(catalog, path, n_workers=None):
+    """Save a catalog query to local disk as a HATS catalog, with Dask workers.
 
     Each worker writes the partitions it computes, so the result never has to fit in memory at once.
 
@@ -270,9 +267,11 @@ def save(catalog, path):
         Catalog query to compute and save.
     path : str
         Directory to write the catalog to; it is overwritten if it exists.
+    n_workers : int, optional
+        Number of Dask workers. Default: two thirds of the CPUs (see ``dask_client``).
     """
     # as_collection=False: save only the spectra, without the margin cache, which only cross matches use.
-    with dask_client(catalog):
+    with dask_client(catalog, n_workers):
         catalog.write_catalog(path, as_collection=False, overwrite=True)
 
 
@@ -495,12 +494,17 @@ lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to
 print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
 ```
 
-We build the query; `id_search` prints the list of IDs it searches for, which we hide.
+We build the query; `id_search` prints the list of IDs it searches for, which is hidden on this page.
 This cell takes about 2 minutes to run, while `id_search` looks up the IDs in the index table to find the files that hold them.
 
 ```{code-cell} ipython3
-with contextlib.redirect_stdout(io.StringIO()):
-    lens_id_search = spectra_catalog.id_search(values={"object_id": lens_object_ids})
+---
+tags: [hide-output]
+---
+lens_id_search = spectra_catalog.id_search(values={"object_id": lens_object_ids})
+```
+
+```{code-cell} ipython3
 print(f"The query reads {lens_id_search.npartitions} files of the spectra catalog")
 ```
 
@@ -741,7 +745,7 @@ H$\alpha$+[N II] is the strongest line, as expected for a sample selected for it
 
 The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra at the rates stated in Section 4.
 
-| Case | Starting point | Result | LSDB (up to 4 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
+| Case | Starting point | Result | LSDB (10 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
 | 2 | List of 276 positions (Section 6) | 274 spectra | about 2.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
