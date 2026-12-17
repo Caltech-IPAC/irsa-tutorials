@@ -3,9 +3,10 @@ channels:
   - conda-forge
 dependencies:
   - astromatic-source-extractor
-  - astropy
+  - astropy-base
   - astroquery
   - bokeh
+  - fsspec
   - ipykernel
   - ipywidgets
   - numpy
@@ -14,6 +15,7 @@ dependencies:
   - pip
   - regions
   - reproject
+  - s3fs
   - scipy
   - sep
   - tqdm
