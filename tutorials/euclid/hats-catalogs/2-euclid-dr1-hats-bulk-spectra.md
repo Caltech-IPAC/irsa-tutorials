@@ -406,7 +406,7 @@ We download the catalog from Zenodo (about 4 MB); `download_file` caches it, so 
 
 ```{code-cell} ipython3
 lens_url = "https://zenodo.org/api/records/19654904/files/ECLIPSE_object_catalogue.zip/content"
-lens_zip_path = download_file(lens_url, cache=True)
+lens_zip_path = download_file(lens_url, cache=True, timeout=120)  # Zenodo can be slow to respond
 ```
 
 We read the catalog and keep the grade A and B candidates.
