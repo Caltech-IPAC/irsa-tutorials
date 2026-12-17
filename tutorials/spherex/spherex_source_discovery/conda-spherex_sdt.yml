@@ -1,0 +1,23 @@
+name: spherex_sdt
+channels:
+  - conda-forge
+dependencies:
+  - astromatic-source-extractor
+  - astropy-base
+  - astroquery
+  - bokeh
+  - fsspec
+  - ipykernel
+  - ipywidgets
+  - numpy
+  - pandas
+  - photutils
+  - pip
+  - regions
+  - reproject
+  - s3fs
+  - scipy
+  - sep
+  - tqdm
+  - pip:
+    - firefly-client
