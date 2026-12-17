@@ -398,9 +398,9 @@ ngc6543_photoz = ngc6543_cone.join(
 ngc6543_photoz.compute()
 ```
 
-The MER and PHZ catalogs have one row per object, so the join gives one row per object.
-Most SPE catalogs have several rows per object, for example one per redshift solution, so a join with them gives several rows per object.
-To keep one, filter the SPE catalog first, for example on `spe_rank == 0` for the best redshift solution (see Section 1.1).
+The MER and PHZ catalogs almost always have one row per `object_id`, so the join gives about one row per object.
+Most SPE catalogs have several rows per object, for example one per redshift solution, or one per line in the line features catalog, so a join with them gives several rows per object.
+To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for the best redshift solution (see Section 1.1).
 
 ## 7. Load and Plot a Spectrum
 
