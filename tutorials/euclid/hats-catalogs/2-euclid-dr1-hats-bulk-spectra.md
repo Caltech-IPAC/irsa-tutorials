@@ -426,7 +426,7 @@ lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id
 ```
 
 The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would read many more files of the spectra catalog.
-To keep this notebook short, we use only the candidates within 3 degrees of one position in the Wide Survey; the same code can be used for the whole list, and Section 5 estimates the time for much longer lists.
+To keep this notebook short, we use only the candidates within 3 degrees of one position in the Wide Survey; to use the whole list, use the commented-out line below instead, and Section 5 estimates the time for much longer lists.
 
 First we make an LSDB catalog of the lens positions.
 
@@ -441,7 +441,8 @@ lens_positions = lsdb.from_dataframe(
 Then we keep the candidates in the region, and load their positions; this does not read the spectra.
 
 ```{code-cell} ipython3
-lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=3 * 3600)  # 3 degrees
+lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=3 * 3600)  # 3 degrees: 276 candidates, for this notebook
+# lens_region = lens_positions  # all 15,072 grade A and B candidates in the paper; Sections 6 and 7 then read many more files (see Section 5)
 lens_region_table = lens_region.compute()
 print(f"{len(lens_region_table):,} lens candidates in the region")
 ```
@@ -632,12 +633,13 @@ These cells run quickly, because LSDB does not read any data yet: it only record
 
 Every Euclid DR1 HATS catalog is partitioned using coordinates calculated from `object_id`, so LSDB can join the catalogs partition by partition.
 The lines catalog can have more than one H$\alpha$ row for the same galaxy (for example, red grism alone and both grisms combined), so after joining them we keep one row per galaxy, and then join the galaxies to their spectra.
+We apply the same search to the spectra catalog (with `search`), so that the join reads only the files of the spectra catalog in the region; otherwise it would also read the files around it.
 
 ```{code-cell} ipython3
 deep_sample = join_on_object_id(galaxies, quality, "_quality")
 deep_sample = join_on_object_id(deep_sample, mer, "_mer")
 deep_sample = one_row_per_object(join_on_object_id(deep_sample, halpha, "_halpha"))
-deep_spectra = join_on_object_id(deep_sample, spectra_catalog, "_spectra")
+deep_spectra = join_on_object_id(deep_sample, spectra_catalog.search(edfn), "_spectra")
 ```
 
 For each join, LSDB prints a table of the columns it renamed because they are in both catalogs (`object_id` and the two position columns); this is expected.
@@ -645,7 +647,7 @@ For each join, LSDB prints a table of the columns it renamed because they are in
 ### 8.4 Count the galaxies
 
 First we load only the sample itself, without the spectra.
-This reads only small catalog columns, so it is much faster than loading the spectra: TODO(rerun) it takes less than a minute.
+This reads only small catalog columns, so it is much faster than loading the spectra: it takes less than a minute.
 
 ```{code-cell} ipython3
 %%time
@@ -682,7 +684,7 @@ Each row is one spectrum, with the redshift `spe_z` of its galaxy.
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the TODO(rerun) spectra of TODO(rerun) galaxies loaded in Section 8.5.
+Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 8,800 spectra of 4,399 galaxies loaded in Section 8.5.
 We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
@@ -750,8 +752,8 @@ The table below summarizes the queries of this notebook, with their approximate 
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
 | 2 | List of 276 positions (Section 6) | 274 spectra | about 1.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
 | 3 | List of 260 object IDs (Section 7) | 259 spectra | about 3.5 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
-| 4 | Object properties, within 0.6 degrees of the center of EDF-N (Section 8.4) | TODO(rerun) galaxies, without their spectra | TODO(rerun) | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | TODO(rerun) spectra of TODO(rerun) galaxies | TODO(rerun) | TODO(rerun) |
+| 4 | Object properties, within 0.6 degrees of the center of EDF-N (Section 8.4) | 4,399 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
+| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | TODO(rerun) | 50 minutes to 4 hours / 6 to 25 minutes |
 
 The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
