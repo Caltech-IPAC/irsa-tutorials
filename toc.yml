@@ -39,6 +39,8 @@ project:
           children:
             - title: DR1 Introduction
               file: tutorials/euclid/hats-catalogs/1-euclid-dr1-hats-intro.md
+            - title: DR1 Bulk Spectra
+              file: tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra.md
             - title: Q1 Introduction
               file: tutorials/euclid/hats-catalogs/1-euclid-q1-hats-intro.md
             - title: Q1 Magnitudes

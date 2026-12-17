@@ -29,6 +29,8 @@ In this tutorial, we will:
 - Learn which Euclid DR1 catalogs are available in HATS format and how they are named and organized.
 - Load the schema (column information) of a catalog and find columns of interest.
 - Perform basic queries using the Python libraries PyArrow and LSDB.
+- Join two catalogs on `object_id`.
+- Learn about the Merged Objects catalog of the Deep Survey.
 - Load and plot a combined 1D spectrum.
 
 +++
@@ -45,7 +47,7 @@ IRSA is creating various [HATS](https://hats.readthedocs.io/) (Hierarchical Adap
 
 Currently, IRSA provides 93 HATS catalogs corresponding to individual Euclid DR1 catalogs, plus 1 HATS catalog with DR1 spectra.
 For the Q1 release, IRSA joined most of the individual catalogs together into a single Merged Objects HATS product (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
-We intend to provide similar products for Euclid DR1 in the near future.
+For DR1, IRSA is making similar Merged Objects catalogs, starting with the Deep Survey (Section 8).
 
 The catalogs are served from an AWS S3 cloud storage bucket.
 Access is free and no credentials are required.
@@ -344,6 +346,38 @@ ngc6543_objects = ngc6543_cone.compute()
 ngc6543_objects
 ```
 
+### 6.1 Join with another catalog
+
+The individual catalogs share the column `object_id`, so we can join them to combine their columns.
+Here we add the photometric redshifts of the objects in the cone, from `phz_photo_z_deep_survey`.
+
+```{code-cell} ipython3
+photoz_collection_path = f"{s3_bucket}/contributed/dr1/hats/reformatted_catalogs/phz_photo_z_deep_survey"
+photoz_deep = lsdb.open_catalog(
+    f"s3://{photoz_collection_path}",
+    columns=["object_id", "phz_median", "phz_classification"],
+)
+```
+
+We apply the same cone search to the photo-z catalog, so that LSDB reads only its files near NGC 6543, and join the two catalogs on `object_id`.
+Both catalogs have the columns `object_id`, `ra_from_object_id`, and `dec_from_object_id`, so we add the suffix `_phz` to the photo-z catalog's copies.
+The join keeps only the objects that are in both catalogs.
+
+```{code-cell} ipython3
+ngc6543_photoz = ngc6543_cone.join(
+    photoz_deep.cone_search(ra=ngc6543_ra, dec=ngc6543_dec, radius_arcsec=120),
+    left_on="object_id",
+    right_on="object_id",
+    suffixes=("", "_phz"),
+    suffix_method="overlapping_columns",
+)
+ngc6543_photoz.compute()
+```
+
+The MER and PHZ catalogs almost always have one row per `object_id`, so the join gives about one row per object.
+Most SPE catalogs have several rows per object, for example one per redshift solution, or one per line in the line features catalog, so a join with them gives several rows per object.
+To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for the best redshift solution (see Section 1.1).
+
 ## 7. Load and Plot a Spectrum
 
 `sir_combined_spectra` contains the combined 1D NISP spectra (Section 3.1).
@@ -415,6 +449,35 @@ ax.legend()
 plt.show()
 ```
 
+## 8. Merged Objects Catalog: Deep Survey
+
+So far, each kind of information has been in its own catalog: positions and fluxes in the MER catalogs, photometric redshifts in the PHZ catalogs, spectroscopic redshifts and line measurements in the SPE catalogs, and spectra in `sir_combined_spectra`.
+To use them together, we have to open each catalog, decide which of an object's rows to keep (Section 1.1), and join the catalogs on `object_id` (Section 6.1), one catalog at a time.
+
+To make this easier, IRSA joined the individual Deep Survey catalogs into a single catalog, the Deep Survey Merged Objects catalog, with one row per object of `mer_catalogue_deep_survey` (51,820,952 rows).
+With it, we can select objects by their photometry, photometric redshifts, and spectroscopic measurements together, and get their spectra, in a single query.
+
+It contains the columns of these Deep Survey catalogs:
+
+| Processing function | Catalogs |
+|---|---|
+| MER | `mer_catalogue_deep_survey`, `mer_catalogue_deep_survey_photometry`, `mer_morphology_deep_survey`, `mer_cutouts_deep_survey` |
+| PHZ | `phz_photo_z_deep_survey`, `phz_classification_deep_survey`, `phz_physical_parameters_deep_survey`, `phz_nir_physical_parameters_deep_survey`, `phz_qso_physical_parameters_deep_survey`, `phz_star_template_deep_survey` |
+| SPE | `spectro_z_spe_quality_deep`, `spectro_z_spe_classification_deep`, the galaxy, star, and QSO candidates and models, the line features, the atomic and molecular indices, and the continuum features (all `_deep`) |
+| SIR | `sir_combined_spectra`, for the objects in the Deep Survey |
+
+To keep one row per object, rows that are separate in the individual catalogs become separate columns:
+
+- From the SPE catalogs with several redshift solutions per object, only the best solution (`spe_rank` 0) is kept.
+- Spectral lines have one set of columns for each line and grism (blue, red, or both combined), for 11 lines: H$\alpha$, Ly$\alpha$, [O II] 3727, H$\beta$, [O III] 5008, [N II] 6585, [S II] 6718, [S III] 9068, [S III] 9530, Pa$\gamma$, and Pa$\beta$.
+  The atomic and molecular indices and the continuum features have one set of columns for each index or feature.
+- The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum, and another column gives the grisms the object has a spectrum for.
+- An object that is not in one of the individual catalogs has empty (null) values in that catalog's columns.
+
+TODO(merged): S3 path of the collection, catalog name, and a short example of its column names, once the catalog is released.
+
+IRSA will add Merged Objects catalogs for the other DR1 surveys incrementally, as they become available.
+
 ## References
 
 - Euclid Collaboration: Aussel et al. 2026, *Euclid Data Release 1 (DR1): Data release overview*, [arXiv:2611.16510](https://arxiv.org/abs/2611.16510)
@@ -423,6 +486,6 @@ plt.show()
 
 ## About this notebook
 
-**Updated:** 2026-12-07
+**Updated:** 2026-12-17
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
