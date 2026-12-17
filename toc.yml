@@ -14,6 +14,8 @@ project:
           file: tutorials/spherex/spherex_psf.md
         - title: Source Discovery Tool
           file: tutorials/spherex/spherex_source_discovery/spherex_source_discovery_tool_demo.md
+        - title: Spectrophotometry Tool
+          file: tutorials/spherex/spherex_spectrophotometry/spherex_spectrophotometry_tool.md
         - title: Mosaic Cube
           file: tutorials/spherex/spherex_mosaic.md
         - title: HiPS All-Sky Cube
