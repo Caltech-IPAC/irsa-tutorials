@@ -79,7 +79,7 @@ An object can have more than one spectrum, for example a red grism and a blue gr
 ### 1.2 Runtime
 
 We ran this notebook on [Fornax](https://docs.fornax.sciencecloud.nasa.gov/), NASA Astrophysics' cloud-based science platform; to get started, see the [Fornax Quick Start Guide](https://docs.fornax.sciencecloud.nasa.gov/quick-start/).
-This notebook takes about 15 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
+This notebook takes about 12 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 The text above each slow cell gives roughly how long it takes.
 On a server with less memory, the Dask workers can run out of memory.
 
@@ -114,6 +114,7 @@ import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from astropy.utils.data import download_file  # Download the lens catalog from Zenodo
 from dask.distributed import Client  # Run LSDB queries in parallel
+from IPython.display import display  # Show the Dask client, with its dashboard link
 ```
 
 ## 3. Catalog Paths and Helper Functions
@@ -212,14 +213,14 @@ def one_row_per_object(catalog):
 def dask_client(catalog, n_workers=None):
     """Start a Dask client with single-threaded workers.
 
-    Also prints a link to the Dask dashboard, where you can follow the progress.
+    Also displays the client, with a link to the Dask dashboard, where you can follow the progress.
 
     Parameters
     ----------
     catalog : lsdb.Catalog
         Catalog query that the client will run; there are no more workers than partitions.
     n_workers : int, optional
-        Number of workers. Default: two thirds of the CPUs (10 on a server with 16 CPUs).
+        Number of workers. Default: three quarters of the CPUs (12 on a server with 16 CPUs).
 
     Returns
     -------
@@ -227,12 +228,12 @@ def dask_client(catalog, n_workers=None):
         The client. Use it in a ``with`` block so that it closes at the end.
     """
     if n_workers is None:
-        n_workers = os.cpu_count() // 3 * 2
+        n_workers = os.cpu_count() // 4 * 3
     # No more workers than partitions to work on (but at least one, for an empty query or a small server).
     n_workers = max(min(n_workers, catalog.npartitions), 1)
     # memory_limit=None: no memory limit per worker, so that a worker with a large partition is not stopped.
     client = Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None)
-    print(f"You can monitor progress in the Dask dashboard at {client.dashboard_link}")
+    display(client)
     return client
 
 
@@ -244,7 +245,7 @@ def load(catalog, n_workers=None):
     catalog : lsdb.Catalog
         Catalog query to compute.
     n_workers : int, optional
-        Number of Dask workers. Default: two thirds of the CPUs (see ``dask_client``).
+        Number of Dask workers. Default: three quarters of the CPUs (see ``dask_client``).
 
     Returns
     -------
@@ -268,7 +269,7 @@ def save(catalog, path, n_workers=None):
     path : str
         Directory to write the catalog to; it is overwritten if it exists.
     n_workers : int, optional
-        Number of Dask workers. Default: two thirds of the CPUs (see ``dask_client``).
+        Number of Dask workers. Default: three quarters of the CPUs (see ``dask_client``).
     """
     # as_collection=False: save only the spectra, without the margin cache, which only cross matches use.
     with dask_client(catalog, n_workers):
@@ -388,7 +389,7 @@ for radius_deg in (0.1, 1, 3):
 print(f"Whole catalog: {spectra_catalog.npartitions:,} files")
 ```
 
-When we ran this notebook, the queries that load spectra took about 3.5 to 5.5 seconds for each file they read, so a radius of 3 degrees (414 files) would take about 25 to 40 minutes, and a query that reads every file, such as a list of a million positions spread over the whole DR1 area, about 3.5 to 5.5 hours; these are rough estimates, not measurements.
+When we ran this notebook, the queries that load spectra took about 2 to 3 seconds for each file they read, so a radius of 3 degrees (414 files) would take about 15 to 20 minutes, and a query that reads every file, such as a list of a million positions spread over the whole DR1 area, about 2 to 3 hours; these are rough estimates, not measurements.
 For a large result, use `save` as above rather than `load`: the workers write the spectra to disk file by file, so the result never has to fit in memory.
 
 +++
@@ -459,7 +460,7 @@ lens_spectra = lens_region.crossmatch(
 )
 ```
 
-This cell takes about 2.5 minutes to run.
+This cell takes about 1.5 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -494,13 +495,11 @@ lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to
 print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
 ```
 
-We build the query; `id_search` prints the list of IDs it searches for, which is hidden on this page.
+We build the query; `id_search` prints the list of IDs it searches for, which we hide with `%%capture`.
 This cell takes about 2 minutes to run, while `id_search` looks up the IDs in the index table to find the files that hold them.
 
 ```{code-cell} ipython3
----
-tags: [hide-output]
----
+%%capture --no-stderr
 lens_id_search = spectra_catalog.id_search(values={"object_id": lens_object_ids})
 ```
 
@@ -509,7 +508,7 @@ print(f"The query reads {lens_id_search.npartitions} files of the spectra catalo
 ```
 
 Then we run it.
-This cell takes about 2.5 minutes to run.
+This cell takes about 1.5 minutes to run.
 LSDB also prints a warning about the estimated size of the files it reads; the result itself is small.
 
 ```{code-cell} ipython3
@@ -530,7 +529,7 @@ id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 
 Sections 6 and 7 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
 The cross match also works for the candidates without a MER `object_id`, so it finds spectra for 274 of the 276 candidates, against 259 of 260 for `id_search`.
-`id_search` is not faster here than the cross match (about 4 minutes in all, against about 2.5), because it first looks up the IDs in the index table and then also reads whole files (39 here, to keep 259 spectra).
+`id_search` is not faster here than the cross match (about 3.5 minutes in all, against about 1.5), because it first looks up the IDs in the index table and then also reads whole files (39 here, to keep 259 spectra).
 
 +++
 
@@ -568,12 +567,15 @@ The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 
 ### 8.2 Open the catalogs with the criteria
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true, which LSDB applies while it reads the Parquet files.
-We also read only the sky within 3 degrees of the center of EDF-N, from Table 1 of the [Euclid archive user guide at IRSA (PDF)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf).
+EDF-N has a radius of 3 degrees around its center, from Table 1 of the [Euclid archive user guide at IRSA (PDF)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf).
+To keep this notebook short, we read only the sky within 0.6 degrees of the center, which is enough for the stack in Section 9.
+To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files of the spectra catalog, and takes much longer (see Section 5).
 
 ```{code-cell} ipython3
 # EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius of 3 degrees.
 edfn_ra, edfn_dec = 269.732917, 66.017694  # degrees
-edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)  # 3 degrees
+edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.6 * 3600)  # 0.6 degrees, for this notebook
+# edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)  # 3 degrees: the whole field
 
 # Spectrum quality: many exposures, few missing pixels.
 quality = lsdb.open_catalog(
@@ -643,7 +645,7 @@ For each join, LSDB prints a table of the columns it renamed because they are in
 ### 8.4 Count the galaxies
 
 First we load only the sample itself, without the spectra.
-This reads only small catalog columns, so it is much faster than loading the spectra: it takes about 1.5 minutes.
+This reads only small catalog columns, so it is much faster than loading the spectra: TODO(rerun) it takes less than a minute.
 
 ```{code-cell} ipython3
 %%time
@@ -652,22 +654,20 @@ print(f"{len(deep_sample_table):,} galaxies")
 print(f"Their spectra are in {deep_spectra.npartitions} files of the spectra catalog")
 ```
 
-Loading the spectra of the whole sample would read all these files, so in Section 8.5 we load the spectra of only part of the sample.
+Each row is one galaxy, with its redshift `spe_z`:
+
+```{code-cell} ipython3
+deep_sample_table.head()
+```
 
 ### 8.5 Get the spectra
 
-A stack does not need galaxies from the whole field, so we load the spectra of the sample galaxies within 0.6 degrees of the center of EDF-N, which are in far fewer files of the spectra catalog.
-
-```{code-cell} ipython3
-stack_region = deep_spectra.cone_search(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.6 * 3600)  # 0.6 degrees
-print(f"The query reads {stack_region.npartitions} files of the spectra catalog")
-```
-
-This cell takes about 3 minutes to run.
+Then we load the spectra of the sample galaxies.
+TODO(rerun): This cell takes about N minutes to run.
 
 ```{code-cell} ipython3
 %%time
-stack_spectra = load(stack_region)
+stack_spectra = load(deep_spectra)
 print(f"{len(stack_spectra):,} spectra of {stack_spectra['object_id'].nunique():,} galaxies")
 ```
 
@@ -682,7 +682,7 @@ Each row is one spectrum, with the redshift `spe_z` of its galaxy.
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 8,800 spectra of 4,399 galaxies loaded in Section 8.5.
+Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the TODO(rerun) spectra of TODO(rerun) galaxies loaded in Section 8.5.
 We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
@@ -745,13 +745,13 @@ H$\alpha$+[N II] is the strongest line, as expected for a sample selected for it
 
 The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra at the rates stated in Section 4.
 
-| Case | Starting point | Result | LSDB (10 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
+| Case | Starting point | Result | LSDB (12 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
-| 2 | List of 276 positions (Section 6) | 274 spectra | about 2.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
-| 3 | List of 260 object IDs (Section 7) | 259 spectra | about 4 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
-| 4 | Object properties, Deep Survey (Section 8.4) | 80,432 galaxies, without their spectra | about 1.5 minutes | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The same galaxies within 0.6 degrees (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | about 3 minutes | 50 minutes to 4 hours / 6 to 25 minutes |
+| 2 | List of 276 positions (Section 6) | 274 spectra | about 1.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
+| 3 | List of 260 object IDs (Section 7) | 259 spectra | about 3.5 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
+| 4 | Object properties, within 0.6 degrees of the center of EDF-N (Section 8.4) | TODO(rerun) galaxies, without their spectra | TODO(rerun) | n/a: spectrumDM can't select by properties |
+| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | TODO(rerun) spectra of TODO(rerun) galaxies | TODO(rerun) | TODO(rerun) |
 
 The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
@@ -769,6 +769,6 @@ The HATS catalog is much faster when a query keeps many spectra from each file i
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** As of the date above, this notebook takes about 15 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
+**Runtime:** As of the date above, this notebook takes about 12 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
