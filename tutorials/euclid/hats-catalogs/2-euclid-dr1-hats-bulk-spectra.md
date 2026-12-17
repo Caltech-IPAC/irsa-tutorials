@@ -79,7 +79,7 @@ An object can have more than one spectrum, for example a red grism and a blue gr
 ### 1.2 Runtime
 
 We ran this notebook on [Fornax](https://docs.fornax.sciencecloud.nasa.gov/), NASA Astrophysics' cloud-based science platform; to get started, see the [Fornax Quick Start Guide](https://docs.fornax.sciencecloud.nasa.gov/quick-start/).
-This notebook takes about 12 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
+This notebook takes about 10 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 The text above each slow cell gives roughly how long it takes.
 On a server with less memory, the Dask workers can run out of memory.
 
@@ -320,7 +320,7 @@ The two work differently: spectrumDM returns one spectrum per request, while LSD
 So we compare them on the same spectra: all the spectra of one file of the catalog.
 
 First, LSDB loads all the spectra of one file.
-This cell takes about 40 seconds to run.
+This cell takes about 30 seconds to run.
 
 ```{code-cell} ipython3
 %%time
@@ -329,7 +329,7 @@ file_ids = load(spectra_catalog.pixel_search(pixel))["object_id"]  # Keep only t
 print(f"{len(file_ids):,} spectra")
 ```
 
-When we ran this notebook, LSDB loaded the 111,262 spectra of this file in about 40 seconds.
+When we ran this notebook, LSDB loaded the 111,262 spectra of this file in about 30 seconds.
 
 To time spectrumDM, we read spectra the way the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) does: we found the file and HDU of each spectrum in IRSA's association table with TAP, and read each spectrum with one request.
 In our tests, on spectra of this file and on other spectra, spectrumDM took about 0.35 to 1.5 seconds per spectrum one request at a time, and about 0.04 to 0.17 seconds per spectrum with 16 requests at a time; the times vary from test to test.
@@ -389,7 +389,7 @@ for radius_deg in (0.1, 1, 3):
 print(f"Whole catalog: {spectra_catalog.npartitions:,} files")
 ```
 
-When we ran this notebook, the queries that load spectra took about 2 to 3 seconds for each file they read, so a radius of 3 degrees (414 files) would take about 15 to 20 minutes, and a query that reads every file, such as a list of a million positions spread over the whole DR1 area, about 2 to 3 hours; these are rough estimates, not measurements.
+When we ran this notebook, the queries that load spectra took about 2 seconds for each file they read, so a radius of 3 degrees (414 files) would take about 15 minutes, and a query that reads every file, such as a list of a million positions spread over the whole DR1 area, about 2 hours; these are rough estimates, not measurements.
 For a large result, use `save` as above rather than `load`: the workers write the spectra to disk file by file, so the result never has to fit in memory.
 
 +++
@@ -665,7 +665,7 @@ deep_sample_table.head()
 ### 8.5 Get the spectra
 
 Then we load the spectra of the sample galaxies.
-TODO(rerun): This cell takes about N minutes to run.
+This cell takes about 2 minutes to run.
 
 ```{code-cell} ipython3
 %%time
@@ -753,7 +753,7 @@ The table below summarizes the queries of this notebook, with their approximate 
 | 2 | List of 276 positions (Section 6) | 274 spectra | about 1.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
 | 3 | List of 260 object IDs (Section 7) | 259 spectra | about 3.5 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
 | 4 | Object properties, within 0.6 degrees of the center of EDF-N (Section 8.4) | 4,399 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | TODO(rerun) | 50 minutes to 4 hours / 6 to 25 minutes |
+| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | about 2 minutes | 50 minutes to 4 hours / 6 to 25 minutes |
 
 The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
@@ -767,10 +767,10 @@ The HATS catalog is much faster when a query keeps many spectra from each file i
 
 ## About this notebook
 
-**Updated:** 2026-12-08
+**Updated:** 2026-12-17
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** As of the date above, this notebook takes about 12 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
+**Runtime:** As of the date above, this notebook takes about 10 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
