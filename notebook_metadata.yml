@@ -38,6 +38,10 @@
   file: tutorials/euclid/hats-catalogs/1-euclid-dr1-hats-intro.md
   section: Euclid
   description: Learn which Euclid DR1 catalogs are available in HATS format and how they are organized, then perform a basic query and a cone search.
+- title: 'DR1 HATS Catalogs: Bulk Access to 1D Spectra'
+  file: tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra.md
+  section: Euclid
+  description: Get the spectra of thousands of Euclid DR1 objects in one query, from a region of the sky, a list of positions or object IDs, or properties in other DR1 catalogs; compare the time with spectrumDM, and stack the spectra to reveal faint emission lines.
 - title: 'Merged Objects Catalog: Introduction'
   file: tutorials/euclid/hats-catalogs/1-euclid-q1-hats-intro.md
   section: Euclid
