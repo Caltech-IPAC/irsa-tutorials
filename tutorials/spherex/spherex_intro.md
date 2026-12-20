@@ -192,7 +192,7 @@ You can see that the Level 2 Spectral Image files are multi-extension FITS files
 * **FLAGS:** A bitmap with per-pixel status and processing flags.
 * **VARIANCE:** A per-pixel estimate of the variance.
 * **ZODI:** An model of the zodiacal dust background signal. Note that this is not subtracted from the IMAGE extension.
-* **EPSF:** A table of effective Point Spread Functions (ePSFs), one for each of 441 regions of the detector, in over-sampled pixel space.
+* **EPSF:** A table of effective Point Spread Functions (ePSFs), one per detector region, in over-sampled pixel space.
 * **WCS-WAVE:** Spectral WCS lookup table that maps pixel coordinates to the central wavelength and bandwidth of each pixel.
 
 We will tour each extension in the sections below.
@@ -428,7 +428,7 @@ for keyword in keywords_to_print:
 
 ## 12. Explore the fifth extension: EPSF
 
-The fifth extension of the MEF contains the effective Point Spread Function (ePSF), stored as a binary table. The detector is divided into a 21 x 21 grid of regions (each about 97 x 97 spectral image pixels), and each of the 441 rows of the table holds the ePSF for one region, along with that region's position on the detector (`XCENTER`, `YCENTER`) and its central wavelength and bandwidth (`CWAVE`, `CBAND`). Each ePSF is a 33 x 33 array, oversampled by a factor of 5 relative to the spectral image pixels (header keywords `OVSMPX` and `OVSMPY`). Unlike an optical PSF, the ePSF is a model of the pixel-convolved PSF: it predicts the pixel values of a point source at any sub-pixel position. The [SPHEREx ePSF tutorial](spherex_psf.md) shows how to find and use the ePSF for a given position. Let's look at some specific header keywords for the EPSF:
+The fifth extension of the MEF contains the effective Point Spread Function (ePSF), stored as a binary table. Detectors 1, 2, 4, 5, and 6 use a 21 × 21 grid (441 rows); detector 3 uses an 11 × 41 grid (451 rows). Each table row holds the ePSF for one region, along with that region's position on the detector (`XCENTER`, `YCENTER`) and its central wavelength and bandwidth (`CWAVE`, `CBAND`). Each ePSF is a 33 x 33 array, oversampled by a factor of 5 relative to the spectral image pixels (header keywords `OVSMPX` and `OVSMPY`). Unlike an optical PSF, the ePSF is a model of the pixel-convolved PSF: it predicts the pixel values of a point source at any sub-pixel position. The [SPHEREx ePSF tutorial](spherex_psf.md) shows how to find and use the ePSF for a given position. Let's look at some specific header keywords for the EPSF:
 
 ```{code-cell} ipython3
 psf_header = hdulist["EPSF"].header

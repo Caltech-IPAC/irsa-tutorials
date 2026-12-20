@@ -359,7 +359,7 @@ The ePSF mosaic is only delivered in the calibration product and **not** in the 
 
 Finally, as we have the ePSF loaded (either from the image directly or from the calibration product), we can now proceed to obtain the correct spatial ePSF corresponding to our cutout.
 
-Since we now know the (x,y) pixel values of the cutout on the parent SPHEREx LVF image (see above), we can identify the PSF zone. In the following we first extract the zone pixel coordinates from the `XCTR_*` and `YCTR_*` keys in the PSF header.
+Since we now know the (x,y) pixel values of the cutout on the parent SPHEREx LVF image (see above), we can identify the PSF zone. The zone centers are stored in the EPSF binary table's `XCENTER` and `YCENTER` columns.
 
 ### 6.1 Understanding the ePSF Format
 
