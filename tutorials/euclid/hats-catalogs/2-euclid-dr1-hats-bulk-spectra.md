@@ -79,7 +79,7 @@ An object can have more than one spectrum, for example a red grism and a blue gr
 ### 1.2 Runtime
 
 We ran this notebook on [Fornax](https://docs.fornax.sciencecloud.nasa.gov/), NASA Astrophysics' cloud-based science platform; to get started, see the [Fornax Quick Start Guide](https://docs.fornax.sciencecloud.nasa.gov/quick-start/).
-This notebook takes about 10 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
+This notebook takes about 7 minutes to run on Fornax, using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 The text above each slow cell gives roughly how long it takes.
 On a server with less memory, the Dask workers can run out of memory.
 
@@ -220,7 +220,7 @@ def dask_client(catalog, n_workers=None):
     catalog : lsdb.Catalog
         Catalog query that the client will run; there are no more workers than partitions.
     n_workers : int, optional
-        Number of workers. Default: three quarters of the CPUs (12 on a server with 16 CPUs).
+        Number of workers. Default: two thirds of the CPUs (10 on a server with 16 CPUs).
 
     Returns
     -------
@@ -228,7 +228,7 @@ def dask_client(catalog, n_workers=None):
         The client. Use it in a ``with`` block so that it closes at the end.
     """
     if n_workers is None:
-        n_workers = os.cpu_count() // 4 * 3
+        n_workers = os.cpu_count() // 3 * 2
     # No more workers than partitions to work on (but at least one, for an empty query or a small server).
     n_workers = max(min(n_workers, catalog.npartitions), 1)
     # memory_limit=None: no memory limit per worker, so that a worker with a large partition is not stopped.
@@ -245,7 +245,7 @@ def load(catalog, n_workers=None):
     catalog : lsdb.Catalog
         Catalog query to compute.
     n_workers : int, optional
-        Number of Dask workers. Default: three quarters of the CPUs (see ``dask_client``).
+        Number of Dask workers. Default: two thirds of the CPUs (see ``dask_client``).
 
     Returns
     -------
@@ -269,7 +269,7 @@ def save(catalog, path, n_workers=None):
     path : str
         Directory to write the catalog to; it is overwritten if it exists.
     n_workers : int, optional
-        Number of Dask workers. Default: three quarters of the CPUs (see ``dask_client``).
+        Number of Dask workers. Default: two thirds of the CPUs (see ``dask_client``).
     """
     # as_collection=False: save only the spectra, without the margin cache, which only cross matches use.
     with dask_client(catalog, n_workers):
@@ -336,7 +336,7 @@ In our tests, on spectra of this file and on other spectra, spectrumDM took abou
 At these rates, the 111,262 spectra of this file would take about 11 to 45 hours one request at a time, or about 1 to 5 hours with 16 requests at a time.
 
 So LSDB is much faster when we want many spectra from each file it reads.
-For a few hundred spectra spread over many files, as in Cases 2 and 3, spectrumDM with parallel requests can be faster (Section 10).
+For tens or hundreds of spectra spread over many files, as in Cases 2 and 3, spectrumDM with parallel requests can be faster (Section 10).
 
 ## 5. Case 1: Spectra in a Region of the Sky
 
@@ -461,7 +461,7 @@ lens_spectra = lens_region.crossmatch(
 )
 ```
 
-This cell takes about 1.5 minutes to run.
+This cell takes about 40 seconds to run.
 
 ```{code-cell} ipython3
 %%time
@@ -473,7 +473,7 @@ print(
 )
 ```
 
-We find spectra for 274 of the 276 lens candidates in the region.
+We find spectra for 85 of the 86 lens candidates in the region.
 Each row is one spectrum, with the lens candidate it was matched to (`Unique_Identifier`) and its distance from the candidate's position, in arcseconds (`_dist_arcsec`).
 
 ```{code-cell} ipython3
@@ -509,7 +509,7 @@ print(f"The query reads {lens_id_search.npartitions} files of the spectra catalo
 ```
 
 Then we run it.
-This cell takes about 1.5 minutes to run.
+This cell takes about 35 seconds to run.
 LSDB also prints a warning about the estimated size of the files it reads; the result itself is small.
 
 ```{code-cell} ipython3
@@ -522,15 +522,15 @@ print(
 )
 ```
 
-Of the 260 lens candidates with a MER `object_id`, 259 have a spectrum, one each.
+All 81 lens candidates with a MER `object_id` have a spectrum, one each.
 
 ```{code-cell} ipython3
 id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 ```
 
 Sections 6 and 7 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
-The cross match also works for the candidates without a MER `object_id`, so it finds spectra for 274 of the 276 candidates, against 259 of 260 for `id_search`.
-`id_search` is not faster here than the cross match (about 3.5 minutes in all, against about 1.5), because it first looks up the IDs in the index table and then also reads whole files (39 here, to keep 259 spectra).
+The cross match also works for the candidates without a MER `object_id`, so it finds spectra for 85 of the 86 candidates, against 81 of 81 for `id_search`.
+`id_search` is not faster here than the cross match (about 2.5 minutes in all, against about 40 seconds), because it first looks up the IDs in the index table and then also reads whole files (14 here, to keep 81 spectra).
 
 +++
 
@@ -665,7 +665,7 @@ deep_sample_table.head()
 ### 8.5 Get the spectra
 
 Then we load the spectra of the sample galaxies.
-This cell takes about 2 minutes to run.
+This cell takes about 1 minute to run.
 
 ```{code-cell} ipython3
 %%time
@@ -684,7 +684,7 @@ Each row is one spectrum, with the redshift `spe_z` of its galaxy.
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 8,800 spectra of 4,399 galaxies loaded in Section 8.5.
+Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of 1,893 galaxies loaded in Section 8.5.
 We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
@@ -747,15 +747,15 @@ H$\alpha$+[N II] is the strongest line, as expected for a sample selected for it
 
 The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra at the rates stated in Section 4.
 
-| Case | Starting point | Result | LSDB (12 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
+| Case | Starting point | Result | LSDB (10 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
-| 2 | List of 276 positions (Section 6) | 274 spectra | about 1.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
-| 3 | List of 260 object IDs (Section 7) | 259 spectra | about 3.5 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
-| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.4) | 4,399 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | about 2 minutes | 50 minutes to 4 hours / 6 to 25 minutes |
+| 2 | List of 86 positions (Section 6) | 85 spectra | about 40 seconds | 30 seconds to 2 minutes / 3 to 15 seconds |
+| 3 | List of 81 object IDs (Section 7) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 14 seconds |
+| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.4) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
+| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
 
-The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
+The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for tens or hundreds of spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
 +++
 
@@ -767,10 +767,10 @@ The HATS catalog is much faster when a query keeps many spectra from each file i
 
 ## About this notebook
 
-**Updated:** 2026-12-17
+**Updated:** 2026-12-22
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
 
-**Runtime:** As of the date above, this notebook takes about 10 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
+**Runtime:** As of the date above, this notebook takes about 7 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
