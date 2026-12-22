@@ -45,7 +45,7 @@ The release is described in Euclid Collaboration: Aussel et al. (2026) and the s
 Euclid DR1 catalog data are separated into about 25 merged-mosaic, photo-z, and spectroscopy catalogs, which are further split by survey or processing mode (e.g., deep survey), for a total of 93 individual catalogs.
 IRSA is creating various [HATS](https://hats.readthedocs.io/) (Hierarchical Adaptive Tiling Scheme) products and releasing them as they become available.
 
-Currently, IRSA provides 93 HATS catalogs corresponding to individual Euclid DR1 catalogs, plus 1 HATS catalog with DR1 spectra.
+Currently, IRSA provides 93 HATS catalogs corresponding to individual Euclid DR1 catalogs, plus 1 HATS catalog with DR1 spectra (in two versions; see Section 3.1).
 For the Q1 release, IRSA joined most of the individual catalogs together into a single Merged Objects HATS product (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
 For DR1, IRSA is making similar Merged Objects catalogs, starting with the Deep Survey (Section 8).
 
@@ -115,9 +115,18 @@ Original schema: [SIR combined spectra data product](https://euclid.esac.esa.int
 
 | Table | Rows |
 |---|---|
+| `sir_combined_spectra_v2` | 309,078,775 |
 | `sir_combined_spectra` | 309,078,775 |
 
-`sir_combined_spectra` contains the combined 1D spectra, with one row per spectrum.
+`sir_combined_spectra_v2` is a new version of `sir_combined_spectra`, with the same spectra.
+Version 1 remains available; we recommend version 2 for new work, and use it in this tutorial.
+Version 2 differs from version 1 in three ways:
+
+- The units of `signal` and `var` in the column metadata include the factors $10^{-16}$ and $10^{-32}$ by which the values are scaled, following the original schema (Section 7).
+- Two new columns, `access_url` and `hdu`, locate each spectrum in its original FITS file (Section 7).
+- Every column has a Unified Content Descriptor (UCD) in its metadata.
+
+`sir_combined_spectra_v2` contains the combined 1D spectra, with one row per spectrum.
 An object can have more than one spectrum, so it can appear in more than one row.
 For example, an object can have both a red grism spectrum and a blue grism spectrum, which are identified by the column `lrange` (values `RGS` and `BGS`).
 An object can also have more than one spectrum with the same `lrange`, so `object_id` and `lrange` together do not uniquely identify a row.
@@ -380,14 +389,14 @@ To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for 
 
 ## 7. Load and Plot a Spectrum
 
-`sir_combined_spectra` contains the combined 1D NISP spectra (Section 3.1).
+`sir_combined_spectra_v2` contains the combined 1D NISP spectra (Section 3.1).
 Here we find the spectra of EX Dra, an eclipsing cataclysmic variable in the Euclid Deep Field North, with a cone search of 1 arcsecond around its position.
 
 ```{code-cell} ipython3
-spectra_collection_path = f"{s3_bucket}/contributed/dr1/hats/reformatted_catalogs/sir_combined_spectra"
+spectra_collection_path = f"{s3_bucket}/contributed/dr1/hats/reformatted_catalogs/sir_combined_spectra_v2"
 spectra_catalog = lsdb.open_catalog(
     f"s3://{spectra_collection_path}",
-    columns=["object_id", "tileid", "lrange", "n_dith", "spectrum"],
+    columns=["object_id", "tileid", "lrange", "n_dith", "access_url", "hdu", "spectrum"],
 )
 
 exdra = SkyCoord(ra=271.05936903 * u.deg, dec=67.90340938 * u.deg)
@@ -409,12 +418,20 @@ exdra_object = exdra_spectra[exdra_spectra["object_id"] == best["object_id"].ilo
 exdra_object[["object_id", "tileid", "lrange", "n_dith"]]
 ```
 
+The HATS catalog holds the combined spectrum of each object, but the original FITS files also hold the spectra from the individual dithers.
+The columns `access_url` and `hdu` give the FITS file that each spectrum comes from and the HDU where its combined spectrum is.
+The spectra from the individual dithers are in the HDUs immediately following that one; see the [SIR combined spectra data product](https://euclid.esac.esa.int/dr/dr1/dpdd/sirdpd/dpcards/sir_combinedspectra.html) for the layout of the file.
+
+```{code-cell} ipython3
+exdra_object[["lrange", "access_url", "hdu"]]
+```
+
 LSDB returns query results as a [nested-pandas](https://nested-pandas.readthedocs.io/) NestedFrame, and `spectrum` is a nested column.
 Nested-pandas provides methods for querying and operating on nested columns without unpacking them; see its documentation for details.
 In each row, `spectrum` holds a small table with one row per wavelength bin and these columns:
 
 - `wavelength` : wavelength (Angstrom)
-- `signal` : flux, in units of $10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$ (see below)
+- `signal` : flux, in units of $10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$
 - `var` : variance of the flux, in units of $10^{-32}$ erg$^2$ s$^{-2}$ cm$^{-4}$ Å$^{-2}$
 - `mask` : pixel mask
 - `quality` : pixel quality flag
@@ -428,11 +445,12 @@ exdra_object.iloc[0]["spectrum"]
 Following the [Euclid Q1 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), we don't use wavelength bins with an odd `mask` value or a `mask` value of 64 or more.
 Those bins are left as gaps in the plot.
 
-The `signal` values are stored scaled, as in the original FITS files, where the scale factor is the `FSCALE` header keyword ($10^{-16}$ for every spectrum).
-The unit recorded in this catalog's metadata (`erg/s/cm2/Angstrom`) is missing that factor, so we multiply by it before plotting.
+The `signal` values are stored scaled, as in the original FITS files, and the unit in the column metadata includes the scale factor (`10**-16 erg/s/cm2/Angstrom`).
+In version 1 of the catalog, the unit metadata (`erg/s/cm2/Angstrom`) is missing this factor.
+We multiply by the factor to plot the flux in erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$.
 
 ```{code-cell} ipython3
-# signal is stored in units of 1e-16 erg/s/cm2/Angstrom (FITS keyword FSCALE). The catalog's unit metadata omits this factor.
+# signal is stored in units of 1e-16 erg/s/cm2/Angstrom (the original FITS files' FSCALE keyword).
 FSCALE = 1e-16
 
 fig, ax = plt.subplots(figsize=(10, 4))
@@ -451,7 +469,7 @@ plt.show()
 
 ## 8. Merged Objects Catalog: Deep Survey
 
-So far, each kind of information has been in its own catalog: positions and fluxes in the MER catalogs, photometric redshifts in the PHZ catalogs, spectroscopic redshifts and line measurements in the SPE catalogs, and spectra in `sir_combined_spectra`.
+So far, each kind of information has been in its own catalog: positions and fluxes in the MER catalogs, photometric redshifts in the PHZ catalogs, spectroscopic redshifts and line measurements in the SPE catalogs, and spectra in `sir_combined_spectra_v2`.
 To use them together, we have to open each catalog, decide which of an object's rows to keep (Section 1.1), and join the catalogs on `object_id` (Section 6.1), one catalog at a time.
 
 To make this easier, IRSA joined the individual Deep Survey catalogs into a single catalog, the Deep Survey Merged Objects catalog, with one row per object of `mer_catalogue_deep_survey` (51,820,952 rows).
@@ -464,7 +482,7 @@ It contains the columns of these Deep Survey catalogs:
 | MER | `mer_catalogue_deep_survey`, `mer_catalogue_deep_survey_photometry`, `mer_morphology_deep_survey`, `mer_cutouts_deep_survey` |
 | PHZ | `phz_photo_z_deep_survey`, `phz_classification_deep_survey`, `phz_physical_parameters_deep_survey`, `phz_nir_physical_parameters_deep_survey`, `phz_qso_physical_parameters_deep_survey`, `phz_star_template_deep_survey` |
 | SPE | `spectro_z_spe_quality_deep`, `spectro_z_spe_classification_deep`, the galaxy, star, and QSO candidates and models, the line features, the atomic and molecular indices, and the continuum features (all `_deep`) |
-| SIR | `sir_combined_spectra`, for the objects in the Deep Survey |
+| SIR | `sir_combined_spectra_v2`, for the objects in the Deep Survey |
 
 To keep one row per object, rows that are separate in the individual catalogs become separate columns:
 
@@ -486,6 +504,6 @@ IRSA will add Merged Objects catalogs for the other DR1 surveys incrementally, a
 
 ## About this notebook
 
-**Updated:** 2026-12-17
+**Updated:** 2026-12-22
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
