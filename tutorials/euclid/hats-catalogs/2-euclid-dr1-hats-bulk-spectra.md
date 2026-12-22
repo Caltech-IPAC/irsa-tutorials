@@ -491,34 +491,34 @@ The cross match also works for the candidates without a MER `object_id`, so it f
 
 +++
 
-When we don't start with positions or object IDs, but only know what kind of objects we want, we filter the DR1 catalogs on their columns and get the spectra of the objects that pass.
+When we don't start with positions or object IDs, but only know what kind of objects we want, we select the objects by their properties and get their spectra.
+In DR1, the properties are spread over many catalogs (positions and fluxes in the MER catalogs, photometric redshifts in the PHZ catalogs, spectroscopic redshifts and line measurements in the SPE catalogs), and the spectra are in yet another one, so a selection on several of them means opening each catalog and joining them all on `object_id`.
 
-Here we use the Merged Objects catalog of the Deep Survey, which joins the Deep Survey MER, PHZ, and SPE catalogs and the spectra into one row per object (see Section 8 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
-So we select the galaxies and get their spectra from this one catalog, without joining catalogs.
-To combine catalogs that are not in a Merged Objects catalog, for example those of the Wide Survey, open each individual catalog with its criteria and join them on `object_id`, as in Section 6.1 of the introduction tutorial.
+To make this easier, IRSA has joined the Deep Survey catalogs and their spectra into a single catalog, the Merged Objects catalog of the Deep Survey, with one row per object (see Section 8 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
+IRSA will make Merged Objects catalogs of the other DR1 surveys available incrementally.
+We use the Deep Survey catalog here: it holds every property we select on and the spectra, so we select the galaxies and get their spectra from one catalog, without any joins.
+To combine catalogs that are not in a Merged Objects catalog yet, join the individual catalogs on `object_id`, as in Section 6.1 of the introduction tutorial.
 
 As an example, we select galaxies with good spectra and a bright H$\alpha$ line in EDF-N, with the criteria of the high-quality sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3.
 EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (Sects. 1 and 4.3 of the paper).
 
 ### 8.1 The selection criteria
 
-Each criterion is a filter on a column of one of the DR1 catalogs: the MER catalog of objects, and the SPE catalogs of redshifts and emission lines.
-In the Merged Objects catalog, these columns have a prefix for their catalog (`zquality_`, `mer_`, `zgalaxy_`, and `lines_`), and the names of the redshift and line columns include `_rank0`, for the best solution (Section 8.2).
+Each criterion is a filter on a column of the Merged Objects catalog.
+The column names start with the catalog they come from: `mer_` (MER catalog), `zquality_` (SPE spectrum quality), `zgalaxy_` (SPE galaxy redshifts), and `lines_` (SPE line features).
+The redshift and line columns are for the best redshift solution of each object (`_rank0`), as in the paper's example query (Appendix C); this is not in Sect. 4.3 of the paper, but it gives each galaxy one redshift.
 
-| Catalog | Criterion | Reason |
-|---|---|---|
-| `spectro_z_spe_quality_deep` | `spe_n_dith_med >= 15`, `spe_npix >= 800` | Complete spectra, built from enough visits |
-| `mer_catalogue_deep_survey` | `point_like_prob < 0.05`, `spurious_prob < 0.5`, `kron_radius < 50` | Exclude point-like objects (mainly stars), objects that may not be real, and large objects (`kron_radius` in pixels), which are unlikely to be at redshift above 0.85 |
-| `spectro_z_spe_galaxy_candidates_deep` | `spe_rank == 0`\* | The best redshift solution for each galaxy, as in the paper's example query (Appendix C) |
-| | `0.85 <= spe_z <= 1.85` | The H$\alpha$ line falls in the red grism spectrum |
-| | `spe_z_prob > 0.94`, `spe_z_rel > 0.05` | Exclude unreliable redshifts |
-| `spectro_line_features_spe_line_features_deep` | H$\alpha$ line, `spe_rank == 0`\* | The H$\alpha$ measurement for the same (best) redshift solution |
-| | `spe_line_flux_gf > 1.5e-16` | A bright H$\alpha$ line, above $1.5 \times 10^{-16}$ erg s$^{-1}$ cm$^{-2}$ |
-| | `spe_line_snr_gf > 0` | Exclude low-quality flux measurements |
-| | Last digit of `spe_line_qual_gf` is 2 or 3 | Measured in the red grism, or in both grisms combined |
+| Criterion | Reason |
+|---|---|
+| `zquality_spe_n_dith_med >= 15`, `zquality_spe_npix >= 800` | Complete spectra, built from enough visits |
+| `mer_point_like_prob < 0.05`, `mer_spurious_prob < 0.5`, `mer_kron_radius < 50` | Exclude point-like objects (mainly stars), objects that may not be real, and large objects (`kron_radius` in pixels), which are unlikely to be at redshift above 0.85 |
+| `0.85 <= zgalaxy_spe_z_rank0 <= 1.85` | The H$\alpha$ line falls in the red grism spectrum |
+| `zgalaxy_spe_z_prob_rank0 > 0.94`, `zgalaxy_spe_z_rel_rank0 > 0.05` | Exclude unreliable redshifts |
+| `lines_spe_line_flux_gf_rank0_halpha_* > 1.5e-16` | A bright H$\alpha$ line, above $1.5 \times 10^{-16}$ erg s$^{-1}$ cm$^{-2}$ |
+| `lines_spe_line_snr_gf_rank0_halpha_* > 0` | Exclude low-quality flux measurements |
+| Last digit of `lines_spe_line_qual_gf_rank0_halpha_*` is 2 or 3 | Measured in the red grism, or in both grisms combined |
 
-\* Not in Sect. 4.3 of the paper; the Merged Objects catalog keeps only the best solution (`spe_rank == 0`), so each galaxy has one redshift.
-
+The `*` stands for the grism of the H$\alpha$ measurement (Section 8.2).
 The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 2: red, 3: both combined; Appendix D of the paper); see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for more on this flag.
 
 +++
