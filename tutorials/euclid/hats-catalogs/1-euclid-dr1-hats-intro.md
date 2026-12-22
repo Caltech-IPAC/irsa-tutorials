@@ -393,6 +393,7 @@ To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for 
 Here we find the spectra of EX Dra, an eclipsing cataclysmic variable in the Euclid Deep Field North, with a cone search of 1 arcsecond around its position.
 
 ```{code-cell} ipython3
+# TODO(v2): sir_combined_spectra_v2 is not on S3 yet; run this section once it is released.
 spectra_collection_path = f"{s3_bucket}/contributed/dr1/hats/reformatted_catalogs/sir_combined_spectra_v2"
 spectra_catalog = lsdb.open_catalog(
     f"s3://{spectra_collection_path}",
@@ -467,6 +468,8 @@ ax.legend()
 plt.show()
 ```
 
+To get the spectra of many objects at once, see [Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra](2-euclid-dr1-hats-bulk-spectra.md).
+
 ## 8. Merged Objects Catalog: Deep Survey
 
 So far, each kind of information has been in its own catalog: positions and fluxes in the MER catalogs, photometric redshifts in the PHZ catalogs, spectroscopic redshifts and line measurements in the SPE catalogs, and spectra in `sir_combined_spectra_v2`.
@@ -491,6 +494,8 @@ To keep one row per object, rows that are separate in the individual catalogs be
   The atomic and molecular indices and the continuum features have one set of columns for each index or feature.
 - The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum, and another column gives the grisms the object has a spectrum for.
 - An object that is not in one of the individual catalogs has empty (null) values in that catalog's columns.
+
+For an example, Section 8 of [Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra](2-euclid-dr1-hats-bulk-spectra.md) selects galaxies from this catalog by their redshift and H$\alpha$ line, gets their spectra, and stacks them.
 
 TODO(merged): S3 path of the collection, catalog name, and a short example of its column names, once the catalog is released.
 
