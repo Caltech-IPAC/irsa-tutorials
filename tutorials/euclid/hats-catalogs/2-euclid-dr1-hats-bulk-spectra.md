@@ -31,7 +31,7 @@ In this tutorial, we will:
 - Compare the time to get many spectra from the HATS catalog with the time to get them from IRSA's spectrumDM service, one request per spectrum, and see when each is faster.
 - Get the spectra of all objects in a region of the sky, and save them to disk.
 - Get the spectra of a list of objects, from their positions or from their Euclid object IDs.
-- Get the spectra of objects selected by their properties in other DR1 catalogs, such as redshift and emission-line flux.
+- Get the spectra of objects selected by their properties, such as redshift and emission-line flux, from the Merged Objects catalog of the Deep Survey.
 - Stack thousands of spectra to reveal faint emission lines.
 - See how long each of these queries takes, and estimate how long larger ones would take.
 
@@ -150,7 +150,7 @@ spectra_catalog = lsdb.open_catalog(
 )
 ```
 
-The helper functions below join and load catalogs, save them to disk, and find the usable bins of a spectrum; their docstrings describe each one.
+The helper functions below load catalogs, save them to disk, and find the usable bins of a spectrum; their docstrings describe each one.
 Click on the cell to expand it.
 
 ```{code-cell} ipython3
@@ -161,53 +161,6 @@ tags: [hide-cell]
 ---
 # Hide the harmless error that the Dask dashboard prints when it closes while open in a browser.
 logging.getLogger("tornado.application").setLevel(logging.CRITICAL)
-
-
-def join_on_object_id(left, right, suffix):
-    """Join two catalogs on object_id.
-
-    Both catalogs have the columns object_id, ra_from_object_id, and dec_from_object_id,
-    and LSDB needs the two copies to have different names, so the columns of the right
-    catalog that are also in the left catalog get a suffix.
-
-    Parameters
-    ----------
-    left, right : lsdb.Catalog
-        Catalogs to join.
-    suffix : str
-        Suffix for the right catalog's overlapping columns, such as ``"_quality"``.
-
-    Returns
-    -------
-    lsdb.Catalog
-        The joined catalog (not computed yet).
-    """
-    # LSDB joins the catalogs partition by partition, keeping the rows with the same object_id.
-    return left.join(
-        right,
-        left_on="object_id",
-        right_on="object_id",
-        suffixes=("", suffix),
-        suffix_method="overlapping_columns",
-    )
-
-
-def one_row_per_object(catalog):
-    """Keep the first row of each object_id.
-
-    All rows of an object_id are in the same partition, so each partition is processed separately.
-
-    Parameters
-    ----------
-    catalog : lsdb.Catalog
-        Catalog that can have more than one row per object_id.
-
-    Returns
-    -------
-    lsdb.Catalog
-        Catalog with one row per object_id (not computed yet).
-    """
-    return catalog.map_partitions(lambda partition: partition.drop_duplicates("object_id"))
 
 
 def dask_client(catalog, n_workers=None):
@@ -538,7 +491,11 @@ The cross match also works for the candidates without a MER `object_id`, so it f
 
 +++
 
-When we don't start with positions or object IDs, but only know what kind of objects we want, we filter the DR1 catalogs on their columns and then join the objects that pass to their spectra.
+When we don't start with positions or object IDs, but only know what kind of objects we want, we filter the DR1 catalogs on their columns and get the spectra of the objects that pass.
+
+Here we use the Merged Objects catalog of the Deep Survey, which joins the Deep Survey MER, PHZ, and SPE catalogs and the spectra into one row per object (see Section 8 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
+So we select the galaxies and get their spectra from this one catalog, without joining catalogs.
+To combine catalogs that are not in a Merged Objects catalog, for example those of the Wide Survey, open each individual catalog with its criteria and join them on `object_id`, as in Section 6.1 of the introduction tutorial.
 
 As an example, we select galaxies with good spectra and a bright H$\alpha$ line in EDF-N, with the criteria of the high-quality sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3.
 EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (Sects. 1 and 4.3 of the paper).
@@ -546,6 +503,7 @@ EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (S
 ### 8.1 The selection criteria
 
 Each criterion is a filter on a column of one of the DR1 catalogs: the MER catalog of objects, and the SPE catalogs of redshifts and emission lines.
+In the Merged Objects catalog, these columns have a prefix for their catalog (`zquality_`, `mer_`, `zgalaxy_`, and `lines_`), and the names of the redshift and line columns include `_rank0`, for the best solution (Section 8.2).
 
 | Catalog | Criterion | Reason |
 |---|---|---|
@@ -559,18 +517,22 @@ Each criterion is a filter on a column of one of the DR1 catalogs: the MER catal
 | | `spe_line_snr_gf > 0` | Exclude low-quality flux measurements |
 | | Last digit of `spe_line_qual_gf` is 2 or 3 | Measured in the red grism, or in both grisms combined |
 
-\* Not in Sect. 4.3 of the paper; added so that each galaxy has one redshift and one H$\alpha$ measurement.
+\* Not in Sect. 4.3 of the paper; the Merged Objects catalog keeps only the best solution (`spe_rank == 0`), so each galaxy has one redshift.
 
 The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 2: red, 3: both combined; Appendix D of the paper); see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for more on this flag.
 
 +++
 
-### 8.2 Open the catalogs with the criteria
+### 8.2 Open the catalog with the criteria
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true, which LSDB applies while it reads the Parquet files.
 EDF-N has a radius of 3 degrees around its center, from Table 1 of the [Euclid archive user guide at IRSA (PDF)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf).
 To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 9.
-To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files of the spectra catalog, and takes much longer (see Section 5).
+To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files, and takes much longer (see Section 5).
+
+The catalog has one set of H$\alpha$ columns for each grism, with the suffix `_rgs` (red), `_bgs` (blue), or `_bgsrgs` (both combined), assigned from the flag `spe_line_qual_di`.
+Our criteria use `spe_line_qual_gf` instead, so we apply them to each set, and keep a galaxy if any set passes.
+For this, `filters` can also be a list of lists of conditions: a row passes if all the conditions of at least one inner list are true.
 
 ```{code-cell} ipython3
 # EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius of 3 degrees.
@@ -578,73 +540,55 @@ edfn_ra, edfn_dec = 269.732917, 66.017694  # degrees
 edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.4 * 3600)  # 0.4 degrees, for this notebook
 # edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)  # 3 degrees: the whole field
 
-# Spectrum quality: many exposures, few missing pixels.
-quality = lsdb.open_catalog(
-    collection_uri("spectro_z_spe_quality_deep"),
-    columns=["object_id"],
-    search_filter=edfn,
-    filters=[["spe_n_dith_med", ">=", 15], ["spe_npix", ">=", 800]],
-)
+# The Merged Objects catalog of the Deep Survey.
+# TODO(merged): replace with its S3 collection, like collection_uri, once the catalog is released.
+merged_deep_uri = "https://irsadev.ipac.caltech.edu/data/download/parquet/euclid/dr1/hats/merged_objects_deep_survey/tiles"
 
-# Object properties: extended, real, and not very large.
-mer = lsdb.open_catalog(
-    collection_uri("mer_catalogue_deep_survey"),
-    columns=["object_id"],
-    search_filter=edfn,
-    filters=[["point_like_prob", "<", 0.05], ["spurious_prob", "<", 0.5], ["kron_radius", "<", 50]],
-)
-
-# Redshift: the best solution, in the H-alpha range, with high probability and reliability.
-galaxies = lsdb.open_catalog(
-    collection_uri("spectro_z_spe_galaxy_candidates_deep"),
-    columns=["object_id", "spe_z"],
-    search_filter=edfn,
-    filters=[
-        ["spe_rank", "==", 0],
-        ["spe_z", ">=", 0.85],
-        ["spe_z", "<=", 1.85],
-        ["spe_z_prob", ">", 0.94],
-        ["spe_z_rel", ">", 0.05],
-    ],
-)
+galaxy_criteria = [
+    # Spectrum quality: many exposures, few missing pixels.
+    ["zquality_spe_n_dith_med", ">=", 15],
+    ["zquality_spe_npix", ">=", 800],
+    # Object properties: extended, real, and not very large.
+    ["mer_point_like_prob", "<", 0.05],
+    ["mer_spurious_prob", "<", 0.5],
+    ["mer_kron_radius", "<", 50],
+    # Redshift of the best solution: in the H-alpha range, with high probability and reliability.
+    ["zgalaxy_spe_z_rank0", ">=", 0.85],
+    ["zgalaxy_spe_z_rank0", "<=", 1.85],
+    ["zgalaxy_spe_z_prob_rank0", ">", 0.94],
+    ["zgalaxy_spe_z_rel_rank0", ">", 0.05],
+]
 
 # H-alpha line: bright, detected, and measured in the red grism (last flag digit 2)
-# or in both grisms combined (last flag digit 3).
+# or in both grisms combined (last flag digit 3), in any of the three sets of H-alpha columns.
 red_or_combined_flags = [flag for flag in range(100, 400) if flag % 10 in (2, 3)]
-halpha = lsdb.open_catalog(
-    collection_uri("spectro_line_features_spe_line_features_deep"),
-    columns=["object_id"],
+filters = [
+    galaxy_criteria
+    + [
+        [f"lines_spe_line_flux_gf_rank0_halpha_{grisms}", ">", 1.5e-16],
+        [f"lines_spe_line_snr_gf_rank0_halpha_{grisms}", ">", 0],
+        [f"lines_spe_line_qual_gf_rank0_halpha_{grisms}", "in", red_or_combined_flags],
+    ]
+    for grisms in ("rgs", "bgsrgs", "bgs")
+]
+
+# The galaxies, with their redshift; and the same galaxies, with their red and blue grism spectra.
+deep_sample = lsdb.open_catalog(
+    merged_deep_uri, columns=["object_id", "zgalaxy_spe_z_rank0"], search_filter=edfn, filters=filters
+)
+deep_spectra = lsdb.open_catalog(
+    merged_deep_uri,
+    columns=["object_id", "zgalaxy_spe_z_rank0", "combspec_rgs_spectrum", "combspec_bgs_spectrum"],
     search_filter=edfn,
-    filters=[
-        ["spe_rank", "==", 0],
-        ["spe_line_name", "==", "Halpha"],
-        ["spe_line_flux_gf", ">", 1.5e-16],
-        ["spe_line_snr_gf", ">", 0],
-        ["spe_line_qual_gf", "in", red_or_combined_flags],
-    ],
+    filters=filters,
 )
 ```
 
-These cells run quickly, because LSDB does not read any data yet: it only records the queries.
+This cell runs quickly, because LSDB does not read any data yet: it only records the queries.
 
 +++
 
-### 8.3 Combine the criteria
-
-Every Euclid DR1 HATS catalog is partitioned using coordinates calculated from `object_id`, so LSDB can join the catalogs partition by partition.
-The lines catalog can have more than one H$\alpha$ row for the same galaxy (for example, red grism alone and both grisms combined), so after joining them we keep one row per galaxy, and then join the galaxies to their spectra.
-We apply the same search to the spectra catalog (with `search`), so that the join reads only the files of the spectra catalog in the region; otherwise it would also read the files around it.
-
-```{code-cell} ipython3
-deep_sample = join_on_object_id(galaxies, quality, "_quality")
-deep_sample = join_on_object_id(deep_sample, mer, "_mer")
-deep_sample = one_row_per_object(join_on_object_id(deep_sample, halpha, "_halpha"))
-deep_spectra = join_on_object_id(deep_sample, spectra_catalog.search(edfn), "_spectra")
-```
-
-For each join, LSDB prints a table of the columns it renamed because they are in both catalogs (`object_id` and the two position columns); this is expected.
-
-### 8.4 Count the galaxies
+### 8.3 Count the galaxies
 
 First we load only the sample itself, without the spectra.
 This reads only small catalog columns, so it is much faster than loading the spectra: it takes less than a minute.
@@ -653,27 +597,36 @@ This reads only small catalog columns, so it is much faster than loading the spe
 %%time
 deep_sample_table = load(deep_sample)
 print(f"{len(deep_sample_table):,} galaxies")
-print(f"Their spectra are in {deep_spectra.npartitions} files of the spectra catalog")
+print(f"The query reads {deep_sample.npartitions} files of the Merged Objects catalog")
 ```
 
-Each row is one galaxy, with its redshift `spe_z`:
+Each row is one galaxy, with its redshift `zgalaxy_spe_z_rank0`:
 
 ```{code-cell} ipython3
 deep_sample_table.head()
 ```
 
-### 8.5 Get the spectra
+### 8.4 Get the spectra
 
 Then we load the spectra of the sample galaxies.
 This cell takes about 1 minute to run.
 
 ```{code-cell} ipython3
 %%time
-stack_spectra = load(deep_spectra)
-print(f"{len(stack_spectra):,} spectra of {stack_spectra['object_id'].nunique():,} galaxies")
+deep_spectra_table = load(deep_spectra)
+
+# One entry per spectrum, with the redshift of its galaxy.
+# A galaxy without a spectrum in one of the grisms has no spectrum in that column.
+stack_spectra = [
+    (row[column], row["zgalaxy_spe_z_rank0"])
+    for _, row in deep_spectra_table.iterrows()
+    for column in ("combspec_rgs_spectrum", "combspec_bgs_spectrum")
+    if isinstance(row[column], pd.DataFrame) and len(row[column]) > 0
+]
+print(f"{len(stack_spectra):,} spectra of {len(deep_spectra_table):,} galaxies")
 ```
 
-Each row is one spectrum, with the redshift `spe_z` of its galaxy.
+Each row of the table is one galaxy, with its red grism spectrum (`combspec_rgs_spectrum`) and its blue grism spectrum (`combspec_bgs_spectrum`); for the stack, we collect them in a list, one entry per spectrum.
 
 +++
 
@@ -684,21 +637,21 @@ Each row is one spectrum, with the redshift `spe_z` of its galaxy.
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of 1,893 galaxies loaded in Section 8.5.
+Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of 1,893 galaxies loaded in Section 8.4.
 We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
 ```{code-cell} ipython3
 rest_grid = np.arange(3000, 10500, 5.0)  # Angstrom
 resampled = np.full((len(stack_spectra), rest_grid.size), np.nan, dtype=np.float32)
-for i, (_, row) in enumerate(stack_spectra.iterrows()):
-    good = good_bins(row["spectrum"]).to_numpy()
+for i, (spectrum, z) in enumerate(stack_spectra):
+    good = good_bins(spectrum).to_numpy()
     if not good.any():
         continue  # No usable bins
-    flux = np.where(good, row["spectrum"]["signal"].to_numpy(), np.nan)
+    flux = np.where(good, spectrum["signal"].to_numpy(), np.nan)
     median = np.nanmedian(flux)
     if median > 0:  # Skip spectra with a median flux that is not positive
-        wavelength = row["spectrum"]["wavelength"].to_numpy() / (1 + row["spe_z"])
+        wavelength = spectrum["wavelength"].to_numpy() / (1 + z)
         # NaN outside the spectrum's wavelength range, and next to unusable bins, so those don't count in the median.
         resampled[i] = np.interp(rest_grid, wavelength, flux / median, left=np.nan, right=np.nan)
 
@@ -752,8 +705,8 @@ The table below summarizes the queries of this notebook, with their approximate 
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
 | 2 | List of 86 positions (Section 6) | 85 spectra | about 40 seconds | 30 seconds to 2 minutes / 3 to 15 seconds |
 | 3 | List of 81 object IDs (Section 7) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 15 seconds |
-| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.4) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
+| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.3) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
+| 4 (stack) | The spectra of the same galaxies (Sections 8.4 and 9) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
 
 The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for tens or hundreds of spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
 
