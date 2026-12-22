@@ -426,7 +426,7 @@ lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id
 ```
 
 The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would read many more files of the spectra catalog.
-To keep this notebook short, we use only the candidates within 3 degrees of one position in the Wide Survey; to use the whole list, use the commented-out line below instead, and Section 5 estimates the time for much longer lists.
+To keep this notebook short, we use only the candidates within 1.5 degrees of one position in the Wide Survey; to use the whole list, use the commented-out line below instead, and Section 5 estimates the time for much longer lists.
 
 First we make an LSDB catalog of the lens positions.
 
@@ -441,7 +441,7 @@ lens_positions = lsdb.from_dataframe(
 Then we keep the candidates in the region, and load their positions; this does not read the spectra.
 
 ```{code-cell} ipython3
-lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=3 * 3600)  # 3 degrees: 276 candidates, for this notebook
+lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=1.5 * 3600)  # 1.5 degrees: 86 candidates, for this notebook
 # lens_region = lens_positions  # all 15,072 grade A and B candidates in the paper; Sections 6 and 7 then read many more files (see Section 5)
 lens_region_table = lens_region.compute()
 print(f"{len(lens_region_table):,} lens candidates in the region")
@@ -569,13 +569,13 @@ The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true, which LSDB applies while it reads the Parquet files.
 EDF-N has a radius of 3 degrees around its center, from Table 1 of the [Euclid archive user guide at IRSA (PDF)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf).
-To keep this notebook short, we read only the sky within 0.6 degrees of the center, which is enough for the stack in Section 9.
+To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 9.
 To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files of the spectra catalog, and takes much longer (see Section 5).
 
 ```{code-cell} ipython3
 # EDF-N: center 17h58m55.9s +66d01m03.7s, and a radius of 3 degrees.
 edfn_ra, edfn_dec = 269.732917, 66.017694  # degrees
-edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.6 * 3600)  # 0.6 degrees, for this notebook
+edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.4 * 3600)  # 0.4 degrees, for this notebook
 # edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)  # 3 degrees: the whole field
 
 # Spectrum quality: many exposures, few missing pixels.
@@ -752,7 +752,7 @@ The table below summarizes the queries of this notebook, with their approximate 
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
 | 2 | List of 276 positions (Section 6) | 274 spectra | about 1.5 minutes | 1.5 to 7 minutes / 10 to 50 seconds |
 | 3 | List of 260 object IDs (Section 7) | 259 spectra | about 3.5 minutes | 1.5 to 6.5 minutes / 10 to 45 seconds |
-| 4 | Object properties, within 0.6 degrees of the center of EDF-N (Section 8.4) | 4,399 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
+| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.4) | 4,399 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
 | 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 8,800 spectra of 4,399 galaxies | about 2 minutes | 50 minutes to 4 hours / 6 to 25 minutes |
 
 The HATS catalog is much faster when a query keeps many spectra from each file it reads, as for a region of the sky, and it can select objects by their properties in other DR1 catalogs; for a few hundred spectra spread over many files (Cases 2 and 3), spectrumDM with parallel requests is faster.
