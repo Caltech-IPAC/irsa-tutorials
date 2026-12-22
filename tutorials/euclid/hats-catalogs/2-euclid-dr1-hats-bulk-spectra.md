@@ -389,7 +389,7 @@ for radius_deg in (0.1, 1, 3):
 print(f"Whole catalog: {spectra_catalog.npartitions:,} files")
 ```
 
-When we ran this notebook, the queries that load spectra took about 2 seconds for each file they read, so a radius of 3 degrees (414 files) would take about 15 minutes, and a query that reads every file, such as a list of a million positions spread over the whole DR1 area, about 2 hours; these are rough estimates, not measurements.
+When we ran this notebook, the queries that load spectra took about 2 to 3 seconds for each file they read, so a radius of 3 degrees (414 files) would take about 15 to 20 minutes, and a query that reads every file, such as a list of a million positions spread over the whole DR1 area, about 2 to 3 hours; these are rough estimates, not measurements.
 For a large result, use `save` as above rather than `load`: the workers write the spectra to disk file by file, so the result never has to fit in memory.
 
 +++
@@ -751,7 +751,7 @@ The table below summarizes the queries of this notebook, with their approximate 
 |---|---|---|---|---|
 | 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra, saved to disk (0.1 GB) | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
 | 2 | List of 86 positions (Section 6) | 85 spectra | about 40 seconds | 30 seconds to 2 minutes / 3 to 15 seconds |
-| 3 | List of 81 object IDs (Section 7) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 14 seconds |
+| 3 | List of 81 object IDs (Section 7) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 15 seconds |
 | 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.4) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
 | 4 (stack) | The spectra of the same galaxies (Sections 8.5 and 9) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
 
