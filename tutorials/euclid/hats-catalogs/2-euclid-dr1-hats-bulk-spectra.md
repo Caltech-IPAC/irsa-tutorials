@@ -72,7 +72,8 @@ In Section 9, we use the spectra from Section 8 to make a stacked spectrum like 
 
 ### 1.1 Duplicate object IDs
 
-An object can have more than one spectrum, for example a red grism and a blue grism spectrum, and every query in this notebook returns all of them, one spectrum per row (see Section 1.1 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
+An object can have more than one spectrum, for example a red grism and a blue grism spectrum, and the queries of the spectra catalog in Sections 4 to 7 return all of them, one spectrum per row (see Section 1.1 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
+The Merged Objects catalog in Section 8 instead has one row per object, with its red and blue grism spectra in two columns.
 
 +++
 
@@ -531,7 +532,7 @@ EDF-N has a radius of 3 degrees around its center, from Table 1 of the [Euclid a
 To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 9.
 To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files, and takes much longer (see Section 5).
 
-The catalog has one set of H$\alpha$ columns for each grism, with the suffix `_rgs` (red), `_bgs` (blue), or `_bgsrgs` (both combined), assigned from the flag `spe_line_qual_di`.
+The catalog has one set of H$\alpha$ columns for each grism, with the suffix `_rgs` (red), `_bgs` (blue), or `_bgsrgs` (both combined), assigned from the last digit of the flag `spe_line_qual_di`, or of `spe_line_qual_gf` where `spe_line_qual_di` gives no grism.
 Our criteria use `spe_line_qual_gf` instead, so we apply them to each set, and keep a galaxy if any set passes.
 For this, `filters` can also be a list of lists of conditions: a row passes if all the conditions of at least one inner list are true.
 
