@@ -332,7 +332,6 @@ id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 ```
 
 Sections 5 and 6 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
-The cross match also works for the candidates without a MER `object_id`, so it finds spectra for 85 of the 86 candidates, against 81 of 81 for `id_search`.
 
 +++
 
