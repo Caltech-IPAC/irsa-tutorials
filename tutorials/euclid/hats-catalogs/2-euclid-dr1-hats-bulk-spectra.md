@@ -12,8 +12,6 @@ kernelspec:
 authors:
   - name: Deeksha Mohanty
   - name: Troy Raen
-  - name: Jessica Krick
-  - name: Vandana Desai
 ---
 
 # Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra
