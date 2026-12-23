@@ -52,7 +52,7 @@ This notebook covers four starting points:
 | 3 | List of object IDs | Euclid object ID of the strong lens candidates | 6 |
 | 4 | Selection criteria | High-quality galaxies with a bright H$\alpha$ line, following Euclid Collaboration: Le Brun et al. (2026) | 7 |
 
-Section 1.3 compares the HATS catalog with spectrumDM, and Section 9 compares their times for every case.
+Section 1.3 compares the HATS catalog with spectrumDM.
 In Section 8, we use the spectra from Section 7 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
 
 +++
@@ -72,20 +72,15 @@ On a server with less memory, the Dask workers can run out of memory.
 
 Most of the time goes into reading the files of the spectra catalog.
 Each file holds tens of thousands of spectra and is read whole, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
+Whichever case you start from, a query is faster if you open the catalog with only the columns you need (`columns`), and filter the rows when you open it (`search_filter`, `filters`), so that LSDB reads less from each file.
 
 +++
 
 ### 1.3 HATS Compared with spectrumDM
 
-Getting many spectra from the original data products is difficult:
-the spectra are packed into FITS (Flexible Image Transport System) files with one spectrum per extension and many spectra per file.
-IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), reads one spectrum from these files per request, so getting many spectra means making many requests.
-LSDB instead reads whole files of the HATS catalog, each with tens of thousands of spectra.
-
-We recommend:
-
-- **HATS** for many spectra from the same part of the sky (Case 1), for thousands of spectra or more, and for selecting objects by their properties (Case 4), which spectrumDM can't do.
-- **spectrumDM** for a few spectra, or for tens to hundreds of spectra spread over the sky, such as a short list of positions or object IDs (Cases 2 and 3); with parallel requests, it can be faster than reading a whole file of the HATS catalog for each spectrum.
+The Euclid DR1 spectra are also available through IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), which returns one spectrum per request.
+If you want a small number of spectra, use whichever method you're comfortable with. 
+However, to get a large number of spectra, we strongly recommend using the HATS catalog.
 
 +++
 
@@ -545,29 +540,6 @@ plt.show()
 ```
 
 H$\alpha$+[N II] is the strongest line, as expected for a sample selected for its bright H$\alpha$ line, and weaker lines such as [Ne III], He I, and [O I], which are hard to see in a single spectrum, are also visible.
-
-+++
-
-## 9. Summary
-
-+++
-
-The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra at the rates stated in Section 1.3.
-
-| Case | Starting point | Result | LSDB (10 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
-|---|---|---|---|---|
-| 1 | Region of 0.1 degrees in radius (Section 4) | 32,890 spectra | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
-| 2 | List of 86 positions (Section 5) | 85 spectra | about 40 seconds | 30 seconds to 2 minutes / 3 to 15 seconds |
-| 3 | List of 81 object IDs (Section 6) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 15 seconds |
-| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 7.3) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The spectra of the same galaxies (Sections 7.4 and 8) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
-
-Whichever case you start from, these make a query faster:
-
-- Open the catalog with only the columns you need (`columns`), and filter the rows when you open it (`search_filter`, `filters`), so that LSDB reads less from each file.
-- Before loading, check how many files the query reads (`npartitions`): the time grows with the number of files, rather than the number of spectra (Section 4).
-- For a result too large for memory, write it to disk with `write_catalog` instead of loading it (Section 4).
-- For only a few spectra, spectrumDM can be quicker than reading whole files of the HATS catalog (Section 1.3).
 
 +++
 
