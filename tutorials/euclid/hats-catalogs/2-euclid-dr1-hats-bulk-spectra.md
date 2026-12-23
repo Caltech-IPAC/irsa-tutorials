@@ -33,13 +33,9 @@ In this tutorial, we will:
 Euclid Data Release 1 (DR1) provides more than 170 million validated 1D spectra from the Near-Infrared Spectrometer and Photometer (NISP), taken with its red grism and its blue grism ([Euclid Collaboration: Fumana et al. 2026](https://arxiv.org/abs/2611.17305)).
 Many science cases need the spectra of a large number of objects at once, for example to stack them, to train machine-learning models, or to study a published list of objects.
 
-Getting many spectra from the original data products is difficult:
-the spectra are packed into FITS (Flexible Image Transport System) files with one spectrum per extension and many spectra per file.
-IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), reads one spectrum from these files per request, so getting many spectra means making many requests.
-
 IRSA provides the Euclid DR1 combined 1D spectra as a HATS catalog, `sir_combined_spectra`, with one spectrum per row.
 [HATS](https://hats.readthedocs.io/) (Hierarchical Adaptive Tiling Scheme) is a format that splits a catalog into Parquet files by position on the sky.
-The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library [LSDB](https://docs.lsdb.io/) (Large Survey DataBase).
+The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library [LSDB](https://docs.lsdb.io/).
 Getting many spectra is therefore a catalog query, and the spectra can be joined to the other DR1 catalogs on `object_id`.
 LSDB reads the files directly from AWS S3, so there is no limit on the number of spectra that a query can return; the limits are the time to read the files, and the memory for the result.
 For an introduction to the catalogs and the `spectrum` column, see the [Euclid DR1 HATS Catalogs introduction](1-euclid-dr1-hats-intro.md).
@@ -51,20 +47,20 @@ This notebook covers four starting points:
 
 | Case | Starting point | Example | Section |
 |---|---|---|---|
-| 1 | Sky region | All spectra around the planetary nebula NGC 6543 | 5 |
-| 2 | List of coordinates | RA and declination of the strong lens candidates from Euclid Collaboration: Lines et al. (2026) | 6 |
-| 3 | List of object IDs | Euclid object ID of the strong lens candidates | 7 |
-| 4 | Selection criteria | High-quality galaxies with a bright H$\alpha$ line, following Euclid Collaboration: Le Brun et al. (2026) | 8 |
+| 1 | Sky region | All spectra around the planetary nebula NGC 6543 | 4 |
+| 2 | List of coordinates | RA and declination of the strong lens candidates from Euclid Collaboration: Lines et al. (2026) | 5 |
+| 3 | List of object IDs | Euclid object ID of the strong lens candidates | 6 |
+| 4 | Selection criteria | High-quality galaxies with a bright H$\alpha$ line, following Euclid Collaboration: Le Brun et al. (2026) | 7 |
 
-Section 4 compares the HATS catalog with spectrumDM, and Section 10 compares their times for every case.
-In Section 9, we use the spectra from Section 8 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
+Section 1.3 compares the HATS catalog with spectrumDM, and Section 9 compares their times for every case.
+In Section 8, we use the spectra from Section 7 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
 
 +++
 
 ### 1.1 Duplicate object IDs
 
-An object can have more than one spectrum, for example a red grism and a blue grism spectrum, and the queries of the spectra catalog in Sections 5 to 7 return all of them, one spectrum per row (see Section 1.1 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
-The Merged Objects catalog in Section 8 instead has one row per object, with its red and blue grism spectra in two columns.
+An object can have more than one spectrum, for example a red grism and a blue grism spectrum, and the queries of the spectra catalog in Sections 4 to 6 return all of them, one spectrum per row (see Section 1.1 of the [introduction tutorial](1-euclid-dr1-hats-intro.md)).
+The Merged Objects catalog in Section 7 instead has one row per object, with its red and blue grism spectra in two columns.
 
 +++
 
@@ -76,6 +72,20 @@ On a server with less memory, the Dask workers can run out of memory.
 
 Most of the time goes into reading the files of the spectra catalog.
 Each file holds tens of thousands of spectra and is read whole, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
+
++++
+
+### 1.3 HATS Compared with spectrumDM
+
+Getting many spectra from the original data products is difficult:
+the spectra are packed into FITS (Flexible Image Transport System) files with one spectrum per extension and many spectra per file.
+IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), reads one spectrum from these files per request, so getting many spectra means making many requests.
+LSDB instead reads whole files of the HATS catalog, each with tens of thousands of spectra.
+
+We recommend:
+
+- **HATS** for many spectra from the same part of the sky (Case 1), for thousands of spectra or more, and for selecting objects by their properties (Case 4), which spectrumDM can't do.
+- **spectrumDM** for a few spectra, or for tens to hundreds of spectra spread over the sky, such as a short list of positions or object IDs (Cases 2 and 3); with parallel requests, it can be faster than reading a whole file of the HATS catalog for each spectrum.
 
 +++
 
@@ -151,24 +161,7 @@ def load(catalog):
         return catalog.compute()
 ```
 
-## 4. HATS Compared with spectrumDM
-
-+++
-
-IRSA's spectrumDM service also serves the Euclid DR1 spectra, and the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md) shows how to use it.
-The two work differently: spectrumDM returns one spectrum per request, while LSDB reads whole files of the HATS catalog, each with tens of thousands of spectra.
-
-We compared the two while writing this notebook.
-LSDB took about 2 to 3 seconds per file, so a file of 111,262 spectra took about 30 seconds.
-spectrumDM took about 0.35 to 1.5 seconds per spectrum one request at a time, and about 0.04 to 0.17 seconds per spectrum with 16 requests at a time; the times varied from test to test.
-For the same 111,262 spectra, that is about 11 to 45 hours one request at a time, or about 1 to 5 hours with 16 requests at a time.
-
-We recommend:
-
-- **HATS** for many spectra from the same part of the sky (Case 1), for thousands of spectra or more, and for selecting objects by their properties (Case 4), which spectrumDM can't do.
-- **spectrumDM** for a few spectra, or for tens to hundreds of spectra spread over the sky, such as a short list of positions or object IDs (Cases 2 and 3); with parallel requests, it can be faster than reading a whole file of the HATS catalog for each spectrum.
-
-## 5. Case 1: Spectra in a Region of the Sky
+## 4. Case 1: Spectra in a Region of the Sky
 
 +++
 
@@ -212,7 +205,7 @@ For a result too large for memory, LSDB's `write_catalog` can instead write it t
 
 +++
 
-## 6. Case 2: Spectra for a List of Positions
+## 5. Case 2: Spectra for a List of Positions
 
 +++
 
@@ -244,7 +237,7 @@ lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id
 ```
 
 The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would read many more files of the spectra catalog.
-To keep this notebook short, we use only the candidates within 1.5 degrees of one position in the Wide Survey; to use the whole list, use the commented-out line below instead, and Section 5 estimates the time for much longer lists.
+To keep this notebook short, we use only the candidates within 1.5 degrees of one position in the Wide Survey; to use the whole list, use the commented-out line below instead, and Section 4 estimates the time for much longer lists.
 
 First we make an LSDB catalog of the lens positions.
 
@@ -260,7 +253,7 @@ Then we keep the candidates in the region, and load their positions; this does n
 
 ```{code-cell} ipython3
 lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=1.5 * 3600)  # 1.5 degrees: 86 candidates, for this notebook
-# lens_region = lens_positions  # all 15,072 grade A and B candidates in the paper; Sections 6 and 7 then read many more files (see Section 5)
+# lens_region = lens_positions  # all 15,072 grade A and B candidates in the paper; Sections 5 and 6 then read many more files (see Section 4)
 lens_region_table = lens_region.compute()
 print(f"{len(lens_region_table):,} lens candidates in the region")
 ```
@@ -296,16 +289,16 @@ Each row is one spectrum, with the lens candidate it was matched to (`Unique_Ide
 lens_spectra_table[["Unique_Identifier", "object_id", "lrange", "_dist_arcsec", "spectrum"]].head()
 ```
 
-## 7. Case 3: Spectra for a List of Object IDs
+## 6. Case 3: Spectra for a List of Object IDs
 
 +++
 
 When we start from a list of Euclid object IDs, we can look them up directly with LSDB's [`id_search`](https://docs.lsdb.io/en/latest/reference/api/lsdb.Catalog.id_search.html) method.
 Each catalog collection comes with an index table on `object_id` (see Section 4.5 of the introduction tutorial), which records which file of the catalog holds each `object_id`, so `id_search` reads only those files.
 
-The lens catalog of Section 6 also gives the Euclid MER `object_id` of most candidates (column `MER_object_id`; according to the catalog's README, it is missing where the lens position was refined after the inspection).
+The lens catalog of Section 5 also gives the Euclid MER `object_id` of most candidates (column `MER_object_id`; according to the catalog's README, it is missing where the lens position was refined after the inspection).
 
-We look up the candidates in the same region as in Section 6.
+We look up the candidates in the same region as in Section 5.
 
 ```{code-cell} ipython3
 lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to_list()
@@ -343,13 +336,13 @@ All 81 lens candidates with a MER `object_id` have a spectrum, one each.
 id_spectra_table[["object_id", "lrange", "spectrum"]].head()
 ```
 
-Sections 6 and 7 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
+Sections 5 and 6 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
 The cross match also works for the candidates without a MER `object_id`, so it finds spectra for 85 of the 86 candidates, against 81 of 81 for `id_search`.
 `id_search` is not faster here than the cross match (about 2.5 minutes in all, against about 40 seconds), because it first looks up the IDs in the index table and then also reads whole files (14 here, to keep 81 spectra).
 
 +++
 
-## 8. Case 4: Spectra of Objects Selected by Their Properties
+## 7. Case 4: Spectra of Objects Selected by Their Properties
 
 +++
 
@@ -364,7 +357,7 @@ To combine catalogs that are not in a Merged Objects catalog yet, join the indiv
 As an example, we select galaxies with good spectra and a bright H$\alpha$ line in EDF-N, with the criteria of the high-quality sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3.
 EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (Sects. 1 and 4.3 of the paper).
 
-### 8.1 The selection criteria
+### 7.1 The selection criteria
 
 Each criterion is a filter on a column of the Merged Objects catalog.
 The column names start with the catalog they come from: `mer_` (MER catalog), `zquality_` (SPE spectrum quality), `zgalaxy_` (SPE galaxy redshifts), and `lines_` (SPE line features).
@@ -380,18 +373,18 @@ The redshift and line columns are for the best redshift solution of each object 
 | `lines_spe_line_snr_gf_rank0_halpha_* > 0` | Exclude low-quality flux measurements |
 | Last digit of `lines_spe_line_qual_gf_rank0_halpha_*` is 2 or 3 | Measured in the red grism, or in both grisms combined |
 
-The `*` stands for the grism of the H$\alpha$ measurement (Section 8.2).
+The `*` stands for the grism of the H$\alpha$ measurement (Section 7.2).
 The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 2: red, 3: both combined; Appendix D of the paper); see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for more on this flag.
 This is not the same as `lrange` (`combspec_lrange` in the Merged Objects catalog), which gives the grisms that an object has a spectrum for: an object can have both a red and a blue grism spectrum, but its H$\alpha$ line measured in only one of them.
 
 +++
 
-### 8.2 Open the catalog with the criteria
+### 7.2 Open the catalog with the criteria
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true, which LSDB applies while it reads the Parquet files.
 EDF-N has a radius of 3 degrees around its center, from Table 1 of the [Euclid archive user guide at IRSA (PDF)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf).
-To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 9.
-To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files, and takes much longer (see Section 5).
+To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 8.
+To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files, and takes much longer (see Section 4).
 
 The catalog has one set of H$\alpha$ columns for each grism, with the suffix `_rgs` (red), `_bgs` (blue), or `_bgsrgs` (both combined), assigned from the last digit of the flag `spe_line_qual_di`, or of `spe_line_qual_gf` where `spe_line_qual_di` gives no grism.
 Our criteria use `spe_line_qual_gf` instead, so we apply them to each set, and keep a galaxy if any set passes.
@@ -450,7 +443,7 @@ This cell runs quickly, because LSDB does not read any data yet: it only records
 
 +++
 
-### 8.3 Count the galaxies
+### 7.3 Count the galaxies
 
 First we load only the sample itself, without the spectra.
 This reads only small catalog columns, so it is much faster than loading the spectra.
@@ -468,7 +461,7 @@ Each row is one galaxy, with its redshift `zgalaxy_spe_z_rank0`:
 deep_sample_table.head()
 ```
 
-### 8.4 Get the spectra
+### 7.4 Get the spectra
 
 Then we load the spectra of the sample galaxies.
 ```{code-cell} ipython3
@@ -490,14 +483,14 @@ Each row of the table is one galaxy, with its red grism spectrum (`combspec_rgs_
 
 +++
 
-## 9. Stack and Plot Spectra
+## 8. Stack and Plot Spectra
 
 +++
 
 A single spectrum is noisy, so faint emission lines are hidden in the noise.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
 
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of 1,893 galaxies loaded in Section 8.4.
+Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of 1,893 galaxies loaded in Section 7.4.
 We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
@@ -555,26 +548,26 @@ H$\alpha$+[N II] is the strongest line, as expected for a sample selected for it
 
 +++
 
-## 10. Summary
+## 9. Summary
 
 +++
 
-The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra at the rates stated in Section 4.
+The table below summarizes the queries of this notebook, with their approximate run times with LSDB, and the times that spectrumDM would take for the same spectra at the rates stated in Section 1.3.
 
 | Case | Starting point | Result | LSDB (10 Dask workers) | spectrumDM: 1 request at a time / 16 at a time |
 |---|---|---|---|---|
-| 1 | Region of 0.1 degrees in radius (Section 5) | 32,890 spectra | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
-| 2 | List of 86 positions (Section 6) | 85 spectra | about 40 seconds | 30 seconds to 2 minutes / 3 to 15 seconds |
-| 3 | List of 81 object IDs (Section 7) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 15 seconds |
-| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 8.3) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
-| 4 (stack) | The spectra of the same galaxies (Sections 8.4 and 9) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
+| 1 | Region of 0.1 degrees in radius (Section 4) | 32,890 spectra | about 1 minute | 3 to 13 hours / 20 to 90 minutes |
+| 2 | List of 86 positions (Section 5) | 85 spectra | about 40 seconds | 30 seconds to 2 minutes / 3 to 15 seconds |
+| 3 | List of 81 object IDs (Section 6) | 81 spectra | about 2.5 minutes | 30 seconds to 2 minutes / 3 to 15 seconds |
+| 4 | Object properties, within 0.4 degrees of the center of EDF-N (Section 7.3) | 1,893 galaxies, without their spectra | less than a minute | n/a: spectrumDM can't select by properties |
+| 4 (stack) | The spectra of the same galaxies (Sections 7.4 and 8) | 3,787 spectra of 1,893 galaxies | about 1 minute | 20 minutes to 1.5 hours / 2.5 to 11 minutes |
 
 Whichever case you start from, these make a query faster:
 
 - Open the catalog with only the columns you need (`columns`), and filter the rows when you open it (`search_filter`, `filters`), so that LSDB reads less from each file.
-- Before loading, check how many files the query reads (`npartitions`): the time grows with the number of files, rather than the number of spectra (Section 5).
-- For a result too large for memory, write it to disk with `write_catalog` instead of loading it (Section 5).
-- For only a few spectra, spectrumDM can be quicker than reading whole files of the HATS catalog (Section 4).
+- Before loading, check how many files the query reads (`npartitions`): the time grows with the number of files, rather than the number of spectra (Section 4).
+- For a result too large for memory, write it to disk with `write_catalog` instead of loading it (Section 4).
+- For only a few spectra, spectrumDM can be quicker than reading whole files of the HATS catalog (Section 1.3).
 
 +++
 

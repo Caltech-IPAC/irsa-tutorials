@@ -155,7 +155,7 @@ merged_cone = merged_deep.cone_search(ra=269.6394799, dec=66.6329765, radius_arc
 merged_cone
 ```
 
-For a larger example, Section 8 of [Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra](2-euclid-dr1-hats-bulk-spectra.md) selects galaxies from this catalog by their redshift and H$\alpha$ line, gets their spectra, and stacks them.
+For a larger example, Section 7 of [Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra](2-euclid-dr1-hats-bulk-spectra.md) selects galaxies from this catalog by their redshift and H$\alpha$ line, gets their spectra, and stacks them.
 
 IRSA will add Merged Objects catalogs for the other DR1 surveys incrementally, as they become available.
 
