@@ -53,7 +53,7 @@ This notebook covers four starting points:
 | 4 | Selection criteria | High-quality galaxies with a bright H$\alpha$ line, following Euclid Collaboration: Le Brun et al. (2026) | 7 |
 
 Section 1.3 compares the HATS catalog with spectrumDM.
-In Section 8, we use the spectra from Section 7 to make a stacked spectrum like Figure 4 of Euclid Collaboration: Le Brun et al. (2026).
+In Section 7.4, we stack the spectra from Section 7 to make a figure like Figure 4 of Euclid Collaboration: Le Brun et al. (2026; hereafter Le Brun et al. 2026).
 
 +++
 
@@ -101,7 +101,7 @@ import os  # Number of CPUs for the Dask workers
 import zipfile  # Read the lens catalog from Zenodo
 
 import lsdb  # Query HATS catalogs
-import matplotlib.pyplot as plt  # Plot the stacked spectrum
+import matplotlib.pyplot as plt  # Plot the spectra
 import numpy as np  # Stack spectra
 import pandas as pd  # Read the lens catalog
 from astropy.utils.data import download_file  # Download the lens catalog from Zenodo
@@ -143,25 +143,12 @@ spectra_catalog = lsdb.open_catalog(
 )
 ```
 
-The function below loads a catalog query into memory, running it in parallel with Dask workers.
-
-```{code-cell} ipython3
-def load(catalog):
-    """Load a catalog query into memory, with single-threaded Dask workers on two thirds of the CPUs."""
-    # No more workers than files to read (but at least one).
-    n_workers = max(min(os.cpu_count() // 3 * 2, catalog.npartitions), 1)
-    # memory_limit=None: no memory limit per worker, so that a worker with a large file is not stopped.
-    with Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None) as client:
-        display(client)  # Link to the Dask dashboard, to follow the progress
-        return catalog.compute()
-```
-
 ## 4. Case 1: Spectra in a Region of the Sky
 
 +++
 
 When we start from a position on the sky and want the spectra of all the objects around it, we use a cone search.
-Here we take every spectrum within 0.1 degrees of the planetary nebula NGC 6543, in the Euclid Deep Field North (EDF-N), and load them into memory.
+Here we take every spectrum within 0.1 degrees of the planetary nebula NGC 6543, in the Euclid Deep Field North (EDF-N), and load them into memory, running the query in parallel with Dask workers.
 
 ```{code-cell} ipython3
 ngc6543_ra, ngc6543_dec = 269.6394799, 66.6329765  # degrees
@@ -172,14 +159,19 @@ region_spectra = spectra_catalog.cone_search(
 
 ```{code-cell} ipython3
 %%time
-region_spectra_table = load(region_spectra)
-print(f"{len(region_spectra_table):,} spectra")
+# Single-threaded Dask workers on two thirds of the CPUs, but no more workers than files to read (and at least one).
+n_workers = max(min(os.cpu_count() // 3 * 2, region_spectra.npartitions), 1)
+# memory_limit=None: no memory limit per worker, so that a worker with a large file is not stopped.
+with Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None) as client:
+    display(client)  # Link to the Dask dashboard, to follow the progress
+    region_spectra_df = region_spectra.compute()
+print(f"{len(region_spectra_df):,} spectra")
 ```
 
 Each row is one spectrum, and the `spectrum` column holds the spectrum itself as a nested table (see the introduction tutorial).
 
 ```{code-cell} ipython3
-region_spectra_table.head()
+region_spectra_df.head()
 ```
 
 The region contains 32,890 spectra.
@@ -200,13 +192,34 @@ For a result too large for memory, LSDB's `write_catalog` can instead write it t
 
 +++
 
+### 4.1 Plot a Spectrum
+
+To plot one of the spectra, we take the `spectrum` of one row: a pandas DataFrame with one row per wavelength bin.
+The `signal` values are in units of $10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$, and the unusable bins are left as gaps.
+
+```{code-cell} ipython3
+row = region_spectra_df.iloc[0]
+spectrum_df = row["spectrum"]
+# As in the Euclid DR1 SIR 1D spectra tutorial, a bin is unusable if its mask value is odd (invalid flux) or 64 or more (suspicious flux calibration).
+good = ((spectrum_df["mask"] % 2 == 0) & (spectrum_df["mask"] < 64)).to_numpy()
+
+fig, ax = plt.subplots(figsize=(10, 4))
+ax.plot(spectrum_df["wavelength"], spectrum_df["signal"].where(good), lw=0.8)
+ax.set_xlabel("Wavelength (Angstrom)")
+ax.set_ylabel(r"Flux ($10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
+ax.set_title(f"object_id {row['object_id']} ({row['lrange']})")
+plt.show()
+```
+
++++
+
 ## 5. Case 2: Spectra for a List of Positions
 
 +++
 
 When we start from a list of positions, for example a published catalog of objects, we cross match the list with the spectra catalog.
 
-Our example is the catalog of strong gravitational lens candidates in Euclid DR1 of [Euclid Collaboration: Lines et al. (2026)](https://arxiv.org/abs/2611.15883): massive galaxies whose gravity bends the light of a more distant galaxy into arcs or multiple images.
+Our example is the catalog of strong gravitational lens candidates in Euclid DR1 of [Euclid Collaboration: Lines et al. (2026)](https://arxiv.org/abs/2611.15883) (hereafter Lines et al. 2026): massive galaxies whose gravity bends the light of a more distant galaxy into arcs or multiple images.
 Experts graded each candidate A (sure lens), B (probable lens), C (possible lens), or X (not a lens).
 We download the catalog from Zenodo (about 4 MB); `download_file` caches it, so it is downloaded only once.
 
@@ -221,14 +234,14 @@ We read the catalog and keep the grade A and B candidates.
 with zipfile.ZipFile(lens_zip_path) as lens_zip:
     # Read MER_object_id as integers that can be missing ("Int64"); as floating-point numbers,
     # the 19-digit IDs would lose their last digits.
-    lenses = pd.read_csv(
+    lenses_df = pd.read_csv(
         lens_zip.open("ECLIPSE_object_catalogue/ECLIPSE_object_catalogue.csv"),
         dtype={"MER_object_id": "Int64"},
     )
 
-lenses = lenses[lenses["Expert_Grade"].isin(["A", "B"])]
-print(f"{len(lenses):,} grade A and B lens candidates")
-lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
+lenses_df = lenses_df[lenses_df["Expert_Grade"].isin(["A", "B"])]
+print(f"{len(lenses_df):,} grade A and B lens candidates")
+lenses_df[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]].head()
 ```
 
 The 15,072 candidates are spread over the whole DR1 area, so a cross match with all of them would read many more files of the spectra catalog.
@@ -238,7 +251,7 @@ First we make an LSDB catalog of the lens positions.
 
 ```{code-cell} ipython3
 lens_positions = lsdb.from_dataframe(
-    lenses[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]],
+    lenses_df[["Unique_Identifier", "RA_obj", "DEC_obj", "Expert_Grade", "MER_object_id"]],
     ra_column="RA_obj",
     dec_column="DEC_obj",
 )
@@ -248,14 +261,14 @@ Then we keep the candidates in the region, and load their positions; this does n
 
 ```{code-cell} ipython3
 lens_region = lens_positions.cone_search(ra=40.37, dec=-59.83, radius_arcsec=1.5 * 3600)  # 1.5 degrees: 86 candidates, for this notebook
-# lens_region = lens_positions  # all 15,072 grade A and B candidates in the paper; Sections 5 and 6 then read many more files (see Section 4)
-lens_region_table = lens_region.compute()
-print(f"{len(lens_region_table):,} lens candidates in the region")
+# lens_region = lens_positions  # all 15,072 grade A and B candidates in Lines et al. (2026); Sections 5 and 6 then read many more files (see Section 4)
+lens_region_df = lens_region.compute()
+print(f"{len(lens_region_df):,} lens candidates in the region")
 ```
 
 We cross match the lens positions with `sir_combined_spectra`, keeping the nearest object within 1 arcsecond of each position (`n_neighbors=1`), so that each lens candidate is matched to its own spectrum.
 `n_neighbors` counts spectra, not objects: an object with both a red and a blue grism spectrum has two rows at the same position.
-That is fine here, because the region is in the Wide Survey, where DR1 provides only red grism spectra (Euclid Collaboration: Le Brun et al. 2026, Sect. 2.3); where objects can have more than one spectrum, use a larger `n_neighbors` to get all of them.
+That is fine here, because the region is in the Wide Survey, where DR1 provides only red grism spectra (Le Brun et al. 2026, Sect. 2.3); where objects can have more than one spectrum, use a larger `n_neighbors` to get all of them.
 
 ```{code-cell} ipython3
 lens_spectra = lens_region.crossmatch(
@@ -269,11 +282,14 @@ lens_spectra = lens_region.crossmatch(
 
 ```{code-cell} ipython3
 %%time
-lens_spectra_table = load(lens_spectra)
-n_lenses_found = lens_spectra_table["Unique_Identifier"].nunique()
+n_workers = max(min(os.cpu_count() // 3 * 2, lens_spectra.npartitions), 1)
+with Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None) as client:
+    display(client)
+    lens_spectra_df = lens_spectra.compute()
+n_lenses_found = lens_spectra_df["Unique_Identifier"].nunique()
 print(
-    f"Found spectra for {n_lenses_found:,} of the {len(lens_region_table):,} lens candidates"
-    f" ({len(lens_spectra_table):,} spectra in total)"
+    f"Found spectra for {n_lenses_found:,} of the {len(lens_region_df):,} lens candidates"
+    f" ({len(lens_spectra_df):,} spectra in total)"
 )
 ```
 
@@ -281,7 +297,7 @@ We find spectra for 85 of the 86 lens candidates in the region.
 Each row is one spectrum, with the lens candidate it was matched to (`Unique_Identifier`) and its distance from the candidate's position, in arcseconds (`_dist_arcsec`).
 
 ```{code-cell} ipython3
-lens_spectra_table[["Unique_Identifier", "object_id", "lrange", "_dist_arcsec", "spectrum"]].head()
+lens_spectra_df[["Unique_Identifier", "object_id", "lrange", "_dist_arcsec", "spectrum"]].head()
 ```
 
 ## 6. Case 3: Spectra for a List of Object IDs
@@ -296,7 +312,7 @@ The lens catalog of Section 5 also gives the Euclid MER `object_id` of most cand
 We look up the candidates in the same region as in Section 5.
 
 ```{code-cell} ipython3
-lens_object_ids = lens_region_table["MER_object_id"].dropna().astype("int64").to_list()
+lens_object_ids = lens_region_df["MER_object_id"].dropna().astype("int64").to_list()
 print(f"{len(lens_object_ids):,} lens candidates in the region with a MER object_id")
 ```
 
@@ -317,18 +333,21 @@ LSDB also prints a warning about the estimated size of the files it reads; the r
 
 ```{code-cell} ipython3
 %%time
-id_spectra_table = load(lens_id_search)
-n_ids_found = id_spectra_table["object_id"].nunique()
+n_workers = max(min(os.cpu_count() // 3 * 2, lens_id_search.npartitions), 1)
+with Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None) as client:
+    display(client)
+    id_spectra_df = lens_id_search.compute()
+n_ids_found = id_spectra_df["object_id"].nunique()
 print(
     f"Found spectra for {n_ids_found:,} of the {len(lens_object_ids):,} lens candidates"
-    f" ({len(id_spectra_table):,} spectra in total)"
+    f" ({len(id_spectra_df):,} spectra in total)"
 )
 ```
 
 All 81 lens candidates with a MER `object_id` have a spectrum, one each.
 
 ```{code-cell} ipython3
-id_spectra_table[["object_id", "lrange", "spectrum"]].head()
+id_spectra_df[["object_id", "lrange", "spectrum"]].head()
 ```
 
 Sections 5 and 6 find the spectra of the same lens candidates in two ways: the cross match by position, and `id_search` by `object_id`.
@@ -347,14 +366,14 @@ IRSA will make Merged Objects catalogs of the other DR1 surveys available increm
 We use the Deep Survey catalog here: it holds every property we select on and the spectra, so we select the galaxies and get their spectra from one catalog, without any joins.
 To combine catalogs that are not in a Merged Objects catalog yet, join the individual catalogs on `object_id`, as in Section 7.1 of the introduction tutorial.
 
-As an example, we select galaxies with good spectra and a bright H$\alpha$ line in EDF-N, with the criteria of the high-quality sample of [Euclid Collaboration: Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3.
-EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (Sects. 1 and 4.3 of the paper).
+As an example, we select galaxies with good spectra and a bright H$\alpha$ line in EDF-N, with the criteria of the high-quality sample of [Le Brun et al. (2026)](https://arxiv.org/abs/2611.17960), Sect. 4.3.
+EDF-N has the most complete spectral coverage of the three Euclid Deep Fields (Le Brun et al. 2026, Sects. 1 and 4.3).
 
 ### 7.1 The selection criteria
 
 Each criterion is a filter on a column of the Merged Objects catalog.
 The column names start with the catalog they come from: `mer_` (MER catalog), `zquality_` (SPE spectrum quality), `zgalaxy_` (SPE galaxy redshifts), and `lines_` (SPE line features).
-The redshift and line columns are for the best redshift solution of each object (`_rank0`), as in the paper's example query (Appendix C); this is not in Sect. 4.3 of the paper, but it gives each galaxy one redshift.
+The redshift and line columns are for the best redshift solution of each object (`_rank0`), as in the example query of Le Brun et al. (2026, Appendix C); this is not in their Sect. 4.3, but it gives each galaxy one redshift.
 
 | Criterion | Reason |
 |---|---|
@@ -367,8 +386,7 @@ The redshift and line columns are for the best redshift solution of each object 
 | Last digit of `lines_spe_line_qual_gf_rank0_halpha_*` is 2 or 3 | Measured in the red grism, or in both grisms combined |
 
 The `*` stands for the grism of the H$\alpha$ measurement (Section 7.2).
-The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 2: red, 3: both combined; Appendix D of the paper); see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for more on this flag.
-This is not the same as `lrange` (`combspec_lrange` in the Merged Objects catalog), which gives the grisms that an object has a spectrum for: an object can have both a red and a blue grism spectrum, but its H$\alpha$ line measured in only one of them.
+The last digit of the quality flag `spe_line_qual_gf` gives the grism (1: blue, 2: red, 3: both combined; Le Brun et al. 2026, Appendix D); see the [Euclid DR1 SPE tutorial](../5_Euclid_intro_SPE_catalog.md) for more on this flag.
 
 +++
 
@@ -376,7 +394,7 @@ This is not the same as `lrange` (`combspec_lrange` in the Merged Objects catalo
 
 We pass the criteria to `lsdb.open_catalog` as `filters`, a list of `[column, operator, value]` conditions that must all be true, which LSDB applies while it reads the Parquet files.
 EDF-N has a radius of 3 degrees around its center, from Table 1 of the [Euclid archive user guide at IRSA (PDF)](https://irsa.ipac.caltech.edu/data/Euclid/docs/euclid_archive_at_irsa_user_guide.pdf).
-To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 8.
+To keep this notebook short, we read only the sky within 0.4 degrees of the center, which is enough for the stack in Section 7.4.
 To select the galaxies in the whole field, use the commented-out line instead; the query then reads many more files, and takes much longer (see Section 4).
 
 The catalog has one set of H$\alpha$ columns for each grism, with the suffix `_rgs` (red), `_bgs` (blue), or `_bgsrgs` (both combined), assigned from the last digit of the flag `spe_line_qual_di`, or of `spe_line_qual_gf` where `spe_line_qual_di` gives no grism.
@@ -420,10 +438,7 @@ filters = [
     for grisms in ("rgs", "bgsrgs", "bgs")
 ]
 
-# The galaxies, with their redshift; and the same galaxies, with their red and blue grism spectra.
-deep_sample = lsdb.open_catalog(
-    merged_deep_uri, columns=["object_id", "zgalaxy_spe_z_rank0"], search_filter=edfn, filters=filters
-)
+# The galaxies, with their redshift and their red and blue grism spectra.
 deep_spectra = lsdb.open_catalog(
     merged_deep_uri,
     columns=["object_id", "zgalaxy_spe_z_rank0", "combspec_rgs_spectrum", "combspec_bgs_spectrum"],
@@ -432,73 +447,68 @@ deep_spectra = lsdb.open_catalog(
 )
 ```
 
-This cell runs quickly, because LSDB does not read any data yet: it only records the queries.
+This cell runs quickly, because LSDB does not read any data yet: it only records the query.
 
 +++
 
-### 7.3 Count the galaxies
+### 7.3 Get the spectra
 
-First we load only the sample itself, without the spectra.
-This reads only small catalog columns, so it is much faster than loading the spectra.
+We load the selected galaxies with their spectra.
 
 ```{code-cell} ipython3
 %%time
-deep_sample_table = load(deep_sample)
-print(f"{len(deep_sample_table):,} galaxies")
-print(f"The query reads {deep_sample.npartitions} files of the Merged Objects catalog")
+n_workers = max(min(os.cpu_count() // 3 * 2, deep_spectra.npartitions), 1)
+with Client(n_workers=n_workers, threads_per_worker=1, memory_limit=None) as client:
+    display(client)
+    deep_spectra_df = deep_spectra.compute()
+print(f"{len(deep_spectra_df):,} galaxies")
+print(f"The query reads {deep_spectra.npartitions} files of the Merged Objects catalog")
 ```
 
-Each row is one galaxy, with its redshift `zgalaxy_spe_z_rank0`:
+Each row is one galaxy, with its redshift (`zgalaxy_spe_z_rank0`), its red grism spectrum (`combspec_rgs_spectrum`), and its blue grism spectrum (`combspec_bgs_spectrum`).
 
 ```{code-cell} ipython3
-deep_sample_table.head()
+deep_spectra_df.head()
 ```
 
-### 7.4 Get the spectra
+For the stack, we collect the spectra in a list, one entry per spectrum.
 
-Then we load the spectra of the sample galaxies.
 ```{code-cell} ipython3
-%%time
-deep_spectra_table = load(deep_spectra)
-
 # One entry per spectrum, with the redshift of its galaxy.
 # A galaxy without a spectrum in one of the grisms has no spectrum in that column.
 stack_spectra = [
     (row[column], row["zgalaxy_spe_z_rank0"])
-    for _, row in deep_spectra_table.iterrows()
+    for _, row in deep_spectra_df.iterrows()
     for column in ("combspec_rgs_spectrum", "combspec_bgs_spectrum")
     if isinstance(row[column], pd.DataFrame) and len(row[column]) > 0
 ]
-print(f"{len(stack_spectra):,} spectra of {len(deep_spectra_table):,} galaxies")
+print(f"{len(stack_spectra):,} spectra of {len(deep_spectra_df):,} galaxies")
 ```
 
-Each row of the table is one galaxy, with its red grism spectrum (`combspec_rgs_spectrum`) and its blue grism spectrum (`combspec_bgs_spectrum`); for the stack, we collect them in a list, one entry per spectrum.
++++
+
+### 7.4 Stack and Plot Spectra
 
 +++
 
-## 8. Stack and Plot Spectra
-
-+++
-
-A single spectrum is noisy, so faint emission lines are hidden in the noise.
+In Section 7.3, we loaded the spectra of similar galaxies, so we can stack them to make a figure.
 Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
-
-Like Figure 4 of Euclid Collaboration: Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of 1,893 galaxies loaded in Section 7.4.
-We follow the paper's recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
+Like Figure 4 of Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of the 1,893 galaxies.
+We follow their recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
 
 ```{code-cell} ipython3
 rest_grid = np.arange(3000, 10500, 5.0)  # Angstrom
 resampled = np.full((len(stack_spectra), rest_grid.size), np.nan, dtype=np.float32)
-for i, (spectrum, z) in enumerate(stack_spectra):
+for i, (spectrum_df, z) in enumerate(stack_spectra):
     # As in the Euclid DR1 SIR 1D spectra tutorial, a bin is unusable if its mask value is odd (invalid flux) or 64 or more (suspicious flux calibration).
-    good = ((spectrum["mask"] % 2 == 0) & (spectrum["mask"] < 64)).to_numpy()
+    good = ((spectrum_df["mask"] % 2 == 0) & (spectrum_df["mask"] < 64)).to_numpy()
     if not good.any():
         continue  # No usable bins
-    flux = np.where(good, spectrum["signal"].to_numpy(), np.nan)
+    flux = np.where(good, spectrum_df["signal"].to_numpy(), np.nan)
     median = np.nanmedian(flux)
     if median > 0:  # Skip spectra with a median flux that is not positive
-        wavelength = spectrum["wavelength"].to_numpy() / (1 + z)
+        wavelength = spectrum_df["wavelength"].to_numpy() / (1 + z)
         # NaN outside the spectrum's wavelength range, and next to unusable bins, so those don't count in the median.
         resampled[i] = np.interp(rest_grid, wavelength, flux / median, left=np.nan, right=np.nan)
 
@@ -508,10 +518,10 @@ stack = np.full(rest_grid.size, np.nan)
 stack[covered] = np.nanmedian(resampled[:, covered], axis=0)
 ```
 
-We plot the stack, with some of the emission lines that the paper identifies.
+We plot the stack, with some of the emission lines that Le Brun et al. (2026) identify.
 
 ```{code-cell} ipython3
-# Approximate rest-frame vacuum wavelengths, in Angstrom, as labeled in Figure 4 of the paper.
+# Approximate rest-frame vacuum wavelengths, in Angstrom, as labeled in Figure 4 of Le Brun et al. (2026).
 lines = {
     "[O II]": 3727,
     "[Ne III]": 3870,
