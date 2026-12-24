@@ -48,10 +48,10 @@ IRSA currently provides these Euclid DR1 HATS products:
 
 | Product | Contents | Rows | Section |
 |---|---|---|---|
-| Merged Objects catalog: Deep Survey (recommended) | The MER, PHZ, and SPE catalogs and the 1D spectra of the Deep Survey, joined into one row per object | 51,820,952 | 3 |
+| Merged Objects - Deep Survey | Euclid Deep Survey data from individual catalogs and combined 1D spectra, merged into one HATS catalog with one row per objects | 51,820,952 | 3 |
+| 1D combined spectra | Euclid combined 1D spectra, one row per spectrum | 309,078,775 | 4.1 |
+| Reformatted individual catalogs (93) | All Euclid DR1 individual catalogs reformatted as HATS | 3.5 million to 10.3 billion each | 4.2-4.4 |
 | Merged Objects catalogs: other surveys | Coming soon | | |
-| Individual catalogs | 93 catalogs, one for each Euclid DR1 MER, PHZ, and SPE table | 3.5 million to 10.3 billion each | 4 |
-| `sir_combined_spectra_v2` | The combined 1D spectra, one row per spectrum | 309,078,775 | 4.1 |
 
 The Merged Objects catalogs are similar to the Q1 Merged Objects catalog (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
 
@@ -125,7 +125,6 @@ To keep one row per object, rows that are separate in the individual catalogs be
 - Where an individual catalog has rows for the same `object_id` that could not be combined into one row (Section 1.1), those rows are left out, and that catalog's `_join_failed` column is 1 (for example, `phz_join_failed` for `phz_photo_z_deep_survey`).
   To get those rows, use the individual catalog (Section 4).
 
-The catalog is in the HATS collection at `contributed/dr1/hats/merged_catalogs/deep_survey/` in the `nasa-irsa-euclid-dr1` bucket (browse [here](https://nasa-irsa-euclid-dr1.s3.us-east-1.amazonaws.com/index.html#contributed/dr1/hats/merged_catalogs/)), and the catalog inside it is named `euclid_dr1_merged_objects_deep_survey-hats`.
 We open it with LSDB (see Section 7 for more on LSDB), without loading any data yet, and look at its columns.
 
 ```{code-cell} ipython3
