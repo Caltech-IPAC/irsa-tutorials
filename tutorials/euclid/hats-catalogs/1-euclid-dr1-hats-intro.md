@@ -128,7 +128,7 @@ To keep one row per object, rows that are separate in the individual catalogs be
 We open it with LSDB (see Section 7 for more on LSDB), without loading any data yet, and look at its columns.
 
 ```{code-cell} ipython3
-merged_collection_uri = "s3://nasa-irsa-euclid-dr1/contributed/dr1/hats/merged_catalogs/deep_survey"
+merged_collection_uri = "s3://nasa-irsa-euclid-dr1/contributed/dr1/hats/merged_objects/deep_survey"
 
 merged_deep = lsdb.open_catalog(merged_collection_uri)
 print(f"{len(merged_deep.all_columns):,} columns")

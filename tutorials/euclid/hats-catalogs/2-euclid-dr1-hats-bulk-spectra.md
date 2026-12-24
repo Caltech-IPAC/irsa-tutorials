@@ -408,7 +408,7 @@ edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=0.4 * 3600)  # 0.
 # edfn = lsdb.ConeSearch(ra=edfn_ra, dec=edfn_dec, radius_arcsec=3 * 3600)  # 3 degrees: the whole field
 
 # The Merged Objects catalog of the Deep Survey.
-merged_deep_uri = "s3://nasa-irsa-euclid-dr1/contributed/dr1/hats/merged_catalogs/deep_survey"
+merged_deep_uri = "s3://nasa-irsa-euclid-dr1/contributed/dr1/hats/merged_objects/deep_survey"
 
 galaxy_criteria = [
     # Spectrum quality: many exposures, few missing pixels.
