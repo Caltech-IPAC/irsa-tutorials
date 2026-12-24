@@ -163,10 +163,8 @@ IRSA will add Merged Objects catalogs for the other DR1 surveys incrementally, a
 
 +++
 
-IRSA also provides a HATS catalog for each individual Euclid DR1 catalog.
+IRSA also provides a HATS catalog for each individual Euclid DR1 catalog, plus the 1D combined spectra.
 We recommend using them only when a Merged Objects catalog does not cover what you need: for surveys that do not have a Merged Objects catalog yet, or for rows that were left out of a Merged Objects catalog (a `_join_failed` column of 1; see Section 3).
-
-The individual HATS catalogs currently available are from the Deep Survey, Deep Mode, Deep Visits, Deep, Wide Survey, Wide Mode, and Wide tables, plus the 1D combined spectra.
 
 The suffix in each catalog name is the suffix of the original Euclid table, and the suffixes differ between processing functions:
 
