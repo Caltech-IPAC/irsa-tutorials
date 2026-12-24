@@ -106,14 +106,14 @@ To use them together, we would have to open each catalog, decide which of an obj
 IRSA has done this for the Deep Survey: the Merged Objects catalog joins the individual Deep Survey catalogs into a single catalog, with one row per object of `mer_catalogue_deep_survey` (51,820,952 rows).
 With it, we can select objects by their photometry, photometric redshifts, and spectroscopic measurements together, and get their spectra, in a single query, with no joins.
 
-It contains the columns of these Deep Survey catalogs:
+It contains the columns of these Deep Survey catalogs. In brackets is the prefix that each catalog's column names start with in the Merged Objects catalog. For example, `mer_flux_vis_psf` is the `flux_vis_psf` column of `mer_catalogue_deep_survey`.
 
 | Processing function | Catalogs |
 |---|---|
-| MER | `mer_catalogue_deep_survey`, `mer_catalogue_deep_survey_photometry`, `mer_morphology_deep_survey`, `mer_cutouts_deep_survey` |
-| PHZ | `phz_photo_z_deep_survey`, `phz_classification_deep_survey`, `phz_physical_parameters_deep_survey`, `phz_nir_physical_parameters_deep_survey`, `phz_qso_physical_parameters_deep_survey`, `phz_star_template_deep_survey` |
-| SPE | `spectro_z_spe_quality_deep`, `spectro_z_spe_classification_deep`, the galaxy, star, and QSO candidates and models, the line features, the atomic and molecular indices, and the continuum features (all `_deep`) |
-| SIR | `sir_combined_spectra_v2`, for the objects in the Deep Survey |
+| MER | `mer_catalogue_deep_survey` (`mer_`), `mer_catalogue_deep_survey_photometry` (`photometry_`), `mer_morphology_deep_survey` (`morph_`), `mer_cutouts_deep_survey` (`cutouts_`) |
+| PHZ | `phz_photo_z_deep_survey` (`phz_`), `phz_classification_deep_survey` (`phzclass_`), `phz_physical_parameters_deep_survey` (`physparam_`), `phz_nir_physical_parameters_deep_survey` (`physparamnir_`), `phz_qso_physical_parameters_deep_survey` (`physparamqso_`), `phz_star_template_deep_survey` (`startemplate_`) |
+| SPE | `spectro_z_spe_quality_deep` (`zquality_`), `spectro_z_spe_classification_deep` (`zclass_`), `spectro_z_spe_galaxy_candidates_deep` (`zgalaxy_`), `spectro_z_spe_star_candidates_deep` (`zstar_`), `spectro_z_spe_qso_candidates_deep` (`zqso_`), `spectro_line_features_spe_line_features_deep` (`lines_`), `spectro_model_spe_galaxy_models_deep` (`modelgalaxy_`), `spectro_model_spe_qso_models_deep` (`modelqso_`), `spectro_model_spe_star_models_deep` (`modelstar_`), `spectro_line_features_spe_atomic_indices_deep` (`atomic_`), `spectro_line_features_spe_molecular_indices_deep` (`molecular_`), `spectro_line_features_spe_continuum_features_deep` (`continuum_`) |
+| SIR | `sir_combined_spectra_v2` (`combspec_bgs_` and `combspec_rgs_`), for the objects in the Deep Survey |
 
 To keep one row per object, rows that are separate in the individual catalogs become separate columns:
 
@@ -134,8 +134,9 @@ merged_deep = lsdb.open_catalog(merged_collection_uri)
 print(f"{len(merged_deep.all_columns):,} columns")
 ```
 
-Each column name starts with a prefix for the individual catalog it comes from, for example `mer_` for `mer_catalogue_deep_survey`, `phz_` for `phz_photo_z_deep_survey`, `zgalaxy_` for `spectro_z_spe_galaxy_candidates_deep`, `lines_` for `spectro_line_features_spe_line_features_deep`, and `combspec_` for `sir_combined_spectra_v2`.
 A few columns, such as `object_id`, `ra`, and `dec`, have no prefix.
+The spectrum columns start with `combspec_bgs_` for the blue grism and `combspec_rgs_` for the red grism, and `combspec_lrange` gives the grisms the object has a spectrum for (`BGS`, `RGS`, or `BGS,RGS`).
+We count the columns with each prefix in the table.
 
 ```{code-cell} ipython3
 prefixes = ["mer_", "photometry_", "morph_", "cutouts_", "phz_", "phzclass_", "physparam_", "physparamnir_", "physparamqso_", "startemplate_", "zquality_", "zclass_", "zgalaxy_", "zstar_", "zqso_", "lines_", "modelgalaxy_", "modelstar_", "modelqso_", "atomic_", "molecular_", "continuum_", "combspec_"]
