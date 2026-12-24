@@ -55,7 +55,7 @@ IRSA currently provides these Euclid DR1 HATS products:
 
 The Merged Objects catalogs are similar to the Q1 Merged Objects catalog (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
 
-The catalogs are served from an AWS S3 cloud storage bucket.
+The catalogs are served from the AWS S3 cloud storage bucket [nasa-irsa-euclid-dr1](https://irsa.ipac.caltech.edu/cloud_access/#euclid).
 Access is free and no credentials are required.
 
 ### 1.1 Duplicate object IDs

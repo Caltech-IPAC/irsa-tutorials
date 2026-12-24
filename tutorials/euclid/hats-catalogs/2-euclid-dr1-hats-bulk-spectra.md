@@ -33,7 +33,7 @@ In this tutorial, we will:
 Euclid Data Release 1 (DR1) provides more than 170 million validated 1D spectra from the Near-Infrared Spectrometer and Photometer (NISP), taken with its red grism and its blue grism ([Euclid Collaboration: Fumana et al. 2026](https://arxiv.org/abs/2611.17305)).
 Many science cases need the spectra of a large number of objects at once, for example to stack them, to train machine-learning models, or to study a published list of objects.
 
-IRSA provides the Euclid DR1 combined 1D spectra as a HATS catalog, `sir_combined_spectra`, with one spectrum per row.
+IRSA provides the Euclid DR1 combined 1D spectra as a HATS catalog, `sir_combined_spectra_v2`, with one spectrum per row.
 [HATS](https://hats.readthedocs.io/) (Hierarchical Adaptive Tiling Scheme) is a format that splits a catalog into Parquet files by position on the sky.
 The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library [LSDB](https://docs.lsdb.io/).
 Getting many spectra is therefore a catalog query, and the spectra can be joined to the other DR1 catalogs on `object_id`.
@@ -127,7 +127,7 @@ def collection_uri(catalog):
     Parameters
     ----------
     catalog : str
-        Name of the catalog, such as ``"sir_combined_spectra"``.
+        Name of the catalog, such as ``"sir_combined_spectra_v2"``.
 
     Returns
     -------
@@ -137,9 +137,9 @@ def collection_uri(catalog):
     return f"s3://{s3_bucket}/{collections_prefix}/{catalog}"
 
 
-# TODO(v2): switch to "sir_combined_spectra_v2" once it is released, and rerun the notebook to update its numbers.
+# TODO(v2): rerun the notebook once sir_combined_spectra_v2 is released, to update its numbers.
 spectra_catalog = lsdb.open_catalog(
-    collection_uri("sir_combined_spectra"), columns=["object_id", "lrange", "spectrum"]
+    collection_uri("sir_combined_spectra_v2"), columns=["object_id", "lrange", "spectrum"]
 )
 ```
 
@@ -266,7 +266,7 @@ lens_region_df = lens_region.compute()
 print(f"{len(lens_region_df):,} lens candidates in the region")
 ```
 
-We cross match the lens positions with `sir_combined_spectra`, keeping the nearest object within 1 arcsecond of each position (`n_neighbors=1`), so that each lens candidate is matched to its own spectrum.
+We cross match the lens positions with `sir_combined_spectra_v2`, keeping the nearest object within 1 arcsecond of each position (`n_neighbors=1`), so that each lens candidate is matched to its own spectrum.
 `n_neighbors` counts spectra, not objects: an object with both a red and a blue grism spectrum has two rows at the same position.
 That is fine here, because the region is in the Wide Survey, where DR1 provides only red grism spectra (Le Brun et al. 2026, Sect. 2.3); where objects can have more than one spectrum, use a larger `n_neighbors` to get all of them.
 
