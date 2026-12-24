@@ -71,7 +71,7 @@ This notebook takes about 7 minutes to run on Fornax, using Server Type: 'Large'
 On a server with less memory, the Dask workers can run out of memory.
 
 Most of the time goes into reading the files of the spectra catalog.
-Each file holds tens of thousands of spectra and is read whole, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
+Each file holds tens of thousands of spectra, and a query reads the requested columns of each file it opens, so the time depends mostly on how many files a query reads, rather than on how many spectra it returns.
 Whichever case you start from, a query is faster if you open the catalog with only the columns you need (`columns`), and filter the rows when you open it (`search_filter`, `filters`), so that LSDB reads less from each file.
 
 +++
