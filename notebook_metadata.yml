@@ -41,7 +41,7 @@
 - title: 'DR1 HATS Catalogs: Bulk Access to 1D Spectra'
   file: tutorials/euclid/hats-catalogs/2-euclid-dr1-hats-bulk-spectra.md
   section: Euclid
-  description: Find and load Euclid DR1 spectra in bulk, with examples for four cases: a sky region, a list of coordinates, object IDs, and selection criteria.
+  description: 'Find and load Euclid DR1 spectra in bulk, with examples for four cases: a sky region, a list of coordinates, object IDs, and selection criteria.'
 - title: 'Merged Objects Catalog: Introduction'
   file: tutorials/euclid/hats-catalogs/1-euclid-q1-hats-intro.md
   section: Euclid
