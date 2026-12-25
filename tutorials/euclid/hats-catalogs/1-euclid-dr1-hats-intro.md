@@ -414,7 +414,7 @@ ngc6543_objects = ngc6543_cone.compute()
 ngc6543_objects
 ```
 
-### 7.1 Join with another catalog
+### 7.1 Join Catalogs
 
 The individual catalogs share the column `object_id`, so we can join them to combine their columns.
 Here we add the photometric redshifts of the objects in the cone, from `phz_photo_z_deep_survey`.
@@ -442,7 +442,7 @@ ngc6543_photoz = ngc6543_cone.join(
 ngc6543_photoz.compute()
 ```
 
-The MER and PHZ catalogs almost always have one row per `object_id`, so the join gives about one row per object.
+The MER and PHZ catalogs almost always have one row per `object_id`, so the join usually gives one row per object.
 Most SPE catalogs have several rows per object, for example one per redshift solution, or one per line in the line features catalog, so a join with them gives several rows per object.
 To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for the best redshift solution (see Section 1.1).
 
