@@ -348,11 +348,11 @@ schema.field("flux_y_2fwhm_aper").metadata
 ```
 
 Euclid DR1 offers many flux measurements, both from Euclid detections and from external ground-based surveys (Euclid Collaboration: Corcho-Caballero et al. 2026).
-Flux column names start with "flux_", and columns associated with external surveys include "ext" in the name.
+Flux columns have a UCD (Unified Content Descriptor, in the column metadata) whose first word is "phot.flux", and columns associated with external surveys include "ext" in the name.
 
 ```{code-cell} ipython3
-# Find all flux columns.
-flux_columns = [name for name in schema.names if name.startswith("flux_")]
+# Find all flux columns, using the UCD in the column metadata.
+flux_columns = [f.name for f in schema if f.metadata and f.metadata.get(b"ucd", b"").split(b";")[0] == b"phot.flux"]
 print(f"{len(flux_columns)} flux columns. First four are:")
 flux_columns[:4]
 ```
