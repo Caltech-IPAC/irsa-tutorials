@@ -23,7 +23,7 @@ authors:
 In this tutorial, we will:
 
 - Learn how to find Euclid DR1 spectra in the HATS catalog.
-- Demonstrate how to load a large number of spectra efficiently, with examples for four cases: 
+- Demonstrate how to load a large number of spectra efficiently, with examples for four cases:
     - a sky region
     - a list of coordinates
     - a list of object IDs
@@ -83,7 +83,7 @@ Whichever case you start from, a query is faster if you open the catalog with on
 ### 1.3 Other Ways to Get Euclid Spectra
 
 The Euclid DR1 spectra are also available through IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), which returns one spectrum per request.
-If you want a small number of spectra, use whichever method you're comfortable with. 
+If you want a small number of spectra, use whichever method you're comfortable with.
 However, to get a large number of spectra, we strongly recommend using the HATS catalog.
 
 
@@ -566,7 +566,7 @@ H$\alpha$+[N II] is the strongest line, as expected for a sample selected for it
 
 - Euclid Collaboration: Fumana et al. 2026, *Euclid Data Release 1 (DR1): SIR spectroscopic calibration*, [arXiv:2611.17305](https://arxiv.org/abs/2611.17305)
 - Euclid Collaboration: Le Brun et al. 2026, *Euclid Data Release 1 (DR1): Performance of the redshift measurement and spectroscopic analysis*, [arXiv:2611.17960](https://arxiv.org/abs/2611.17960)
-- Euclid Collaboration: Lines et al. 2026, *Euclid Data Release 1 (DR1). Euclid Lens Identification Pipeline and Scientific Exploration (ECLIPSE) A: Strong lens catalogue overview*, [arXiv:2611.15883](https://arxiv.org/abs/2611.15883); catalog on [Zenodo](https://doi.org/10.5281/zenodo.19654904)
+- Euclid Collaboration: Lines et al. 2026, *Euclid Data Release 1 (DR1). Euclid Lens Identification Pipeline and Scientific Exploration (ECLIPSE) A: Strong lens catalogue overview*, [arXiv:2611.15883](https://arxiv.org/abs/2611.15883); catalog on [Zenodo](https://zenodo.org/records/19654904)
 
 ## About this notebook
 
