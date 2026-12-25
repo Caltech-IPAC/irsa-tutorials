@@ -145,7 +145,6 @@ def collection_uri(catalog):
     return f"s3://{s3_bucket}/{collections_prefix}/{catalog}"
 
 
-# TODO(v2): rerun the notebook once sir_combined_spectra_v2 is released, to update its numbers.
 spectra_catalog = lsdb.open_catalog(
     collection_uri("sir_combined_spectra_v2"), columns=["object_id", "lrange", "spectrum"]
 )
