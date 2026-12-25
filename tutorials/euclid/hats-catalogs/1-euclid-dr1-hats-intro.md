@@ -121,7 +121,7 @@ To keep one row per object, rows that are separate in the individual catalogs be
 - Spectral lines have one set of columns for each line and grism (blue, red, or both combined), for 11 lines: H$\alpha$, Ly$\alpha$, [O II] 3727, H$\beta$, [O III] 5008, [N II] 6585, [S II] 6718, [S III] 9068, [S III] 9530, Pa$\gamma$, and Pa$\beta$, for example `lines_spe_line_flux_gf_rank0_halpha_rgs` for the best H$\alpha$ flux in the red grism. 
   The atomic and molecular indices and the continuum features have one set of columns for the best solution per index or feature, for example `atomic_spe_at_idx_val_rank0_hbeta`.
 - The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum (`combspec_bgs_spectrum` and `combspec_rgs_spectrum`). Another column (`combspec_lrange`) gives the grisms the object has a spectrum for.
-- An object that is not in one of the individual catalogs has empty (null) values in that catalog's columns.
+- An object that is not in one of the individual catalogs has empty (null) values in that catalog's Merged Objects columns.
 - Where an individual catalog has rows for the same `object_id` that could not be combined into one row (Section 1.1), those rows are left out, and that catalog's `_join_failed` column is 1 (for example, `phz_join_failed` for `phz_photo_z_deep_survey`).
   To get those rows, use the individual catalog (Section 4).
 
@@ -414,7 +414,7 @@ ngc6543_objects = ngc6543_cone.compute()
 ngc6543_objects
 ```
 
-### 7.1 Join with another catalog
+### 7.1 Join Catalogs
 
 The individual catalogs share the column `object_id`, so we can join them to combine their columns.
 Here we add the photometric redshifts of the objects in the cone, from `phz_photo_z_deep_survey`.
@@ -442,7 +442,7 @@ ngc6543_photoz = ngc6543_cone.join(
 ngc6543_photoz.compute()
 ```
 
-The MER and PHZ catalogs almost always have one row per `object_id`, so the join gives about one row per object.
+The MER and PHZ catalogs almost always have one row per `object_id`, so the join usually gives one row per object.
 Most SPE catalogs have several rows per object, for example one per redshift solution, or one per line in the line features catalog, so a join with them gives several rows per object.
 To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for the best redshift solution (see Section 1.1).
 
