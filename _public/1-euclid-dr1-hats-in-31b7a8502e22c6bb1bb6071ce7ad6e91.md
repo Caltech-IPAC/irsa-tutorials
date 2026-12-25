@@ -27,9 +27,10 @@ This tutorial is an introduction to the content and format of the Euclid DR1 HAT
 In this tutorial, we will:
 
 - Learn which Euclid DR1 catalogs are available in HATS format and how they are named and organized.
+- Learn about the Merged Objects catalog of the Deep Survey, which we recommend over the individual catalogs.
 - Load the schema (column information) of a catalog and find columns of interest.
 - Perform basic queries using the Python libraries PyArrow and LSDB.
-- Load and plot a combined 1D spectrum.
+- Join two catalogs on `object_id`.
 
 +++
 
@@ -43,11 +44,18 @@ The release is described in Euclid Collaboration: Aussel et al. (2026) and the s
 Euclid DR1 catalog data are separated into about 25 merged-mosaic, photo-z, and spectroscopy catalogs, which are further split by survey or processing mode (e.g., deep survey), for a total of 93 individual catalogs.
 IRSA is creating various [HATS](https://hats.readthedocs.io/) (Hierarchical Adaptive Tiling Scheme) products and releasing them as they become available.
 
-Currently, IRSA provides 93 HATS catalogs corresponding to individual Euclid DR1 catalogs, plus 1 HATS catalog with DR1 spectra.
-For the Q1 release, IRSA joined most of the individual catalogs together into a single Merged Objects HATS product (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
-We intend to provide similar products for Euclid DR1 in the near future.
+IRSA currently provides these Euclid DR1 HATS products:
 
-The catalogs are served from an AWS S3 cloud storage bucket.
+| Product | Contents | Rows | Section |
+|---|---|---|---|
+| Merged Objects - Deep Survey | Euclid Deep Survey data from individual catalogs and combined 1D spectra, merged into one HATS catalog with one row per objects | 51,820,952 | 3 |
+| 1D combined spectra | Euclid combined 1D spectra, one row per spectrum | 309,078,775 | 4.1 |
+| Reformatted individual catalogs (93) | All Euclid DR1 individual catalogs reformatted as HATS | 3.5 million to 10.3 billion each | 4.2-4.4 |
+| Merged Objects catalogs: other surveys | Coming soon | | |
+
+The Merged Objects catalogs are similar to the Q1 Merged Objects catalog (see [Euclid Q1 Merged Objects HATS Catalog: Introduction](1-euclid-q1-hats-intro.md)).
+
+The catalogs are served from the AWS S3 cloud storage bucket [nasa-irsa-euclid-dr1](https://irsa.ipac.caltech.edu/cloud_access/#euclid).
 Access is free and no credentials are required.
 
 ### 1.1 Duplicate object IDs
@@ -75,27 +83,88 @@ Things to expect when working with these catalogs:
 
 ```{code-cell} ipython3
 # # Uncomment the next line to install dependencies if needed.
-# %pip install astropy "lsdb>=0.8.1" matplotlib pandas pyarrow s3fs
+# %pip install "lsdb>=0.8.1" pandas pyarrow s3fs
 ```
 
 ```{code-cell} ipython3
-import astropy.units as u  # Angular units
 import lsdb  # Cone search with HATS catalogs
-import matplotlib.pyplot as plt  # Plot the spectrum
 import pyarrow.compute as pc  # Filter the catalog
 import pyarrow.dataset  # Load the catalog
 import pyarrow.fs  # Simple S3 filesystem pointer
 import pyarrow.parquet  # Load the schema
-from astropy.coordinates import SkyCoord  # Distances from the target position
 ```
 
-## 3. Available Catalogs
+## 3. Merged Objects Catalog: Deep Survey
+
+We recommend starting with the Merged Objects catalog of the Deep Survey for any work on Deep Survey objects.
+
+The original Euclid data products were produced by four processing functions: MER (multi-wavelength mosaics on common spatial and pixel scales), PHZ (photometric redshifts), SPE (spectroscopy), and SIR (NISP spectra).
+For details, see [Data Products](https://irsa.ipac.caltech.edu/euclid-archive-documentation/data-products/) in the Euclid Archive User Guide.
+Each processing function's information about an object is in its own catalogs: positions and fluxes in the MER catalogs, photometric redshifts in the PHZ catalogs, spectroscopic redshifts and line measurements in the SPE catalogs, and spectra in `sir_combined_spectra_v2`.
+To use them together, we would have to open each catalog, decide which of an object's rows to keep (Section 1.1), and join the catalogs on `object_id` (Section 7.1), one catalog at a time.
+
+IRSA has done this for the Deep Survey: the Merged Objects catalog joins the individual Deep Survey catalogs into a single catalog, with one row per object of `mer_catalogue_deep_survey` (51,820,952 rows).
+With it, we can select objects by their photometry, photometric redshifts, and spectroscopic measurements together, and get their spectra, in a single query, with no joins.
+
+It contains the columns of these Deep Survey catalogs. In brackets is the prefix that each catalog's column names start with in the Merged Objects catalog. For example, `mer_flux_vis_psf` is the `flux_vis_psf` column of `mer_catalogue_deep_survey`.
+
+| Processing function | Catalogs |
+|---|---|
+| MER | `mer_catalogue_deep_survey` (`mer_`), `mer_catalogue_deep_survey_photometry` (`photometry_`), `mer_morphology_deep_survey` (`morph_`), `mer_cutouts_deep_survey` (`cutouts_`) |
+| PHZ | `phz_photo_z_deep_survey` (`phz_`), `phz_classification_deep_survey` (`phzclass_`), `phz_physical_parameters_deep_survey` (`physparam_`), `phz_nir_physical_parameters_deep_survey` (`physparamnir_`), `phz_qso_physical_parameters_deep_survey` (`physparamqso_`), `phz_star_template_deep_survey` (`startemplate_`) |
+| SPE | `spectro_z_spe_quality_deep` (`zquality_`), `spectro_z_spe_classification_deep` (`zclass_`), `spectro_z_spe_galaxy_candidates_deep` (`zgalaxy_`), `spectro_z_spe_star_candidates_deep` (`zstar_`), `spectro_z_spe_qso_candidates_deep` (`zqso_`), `spectro_line_features_spe_line_features_deep` (`lines_`), `spectro_model_spe_galaxy_models_deep` (`modelgalaxy_`), `spectro_model_spe_qso_models_deep` (`modelqso_`), `spectro_model_spe_star_models_deep` (`modelstar_`), `spectro_line_features_spe_atomic_indices_deep` (`atomic_`), `spectro_line_features_spe_molecular_indices_deep` (`molecular_`), `spectro_line_features_spe_continuum_features_deep` (`continuum_`) |
+| SIR | `sir_combined_spectra_v2` (`combspec_bgs_` and `combspec_rgs_`), for the objects in the Deep Survey |
+
+To keep one row per object, rows that are separate in the individual catalogs become separate columns:
+
+- From the SPE catalogs with several redshift solutions per object, only the best solution (`spe_rank` 0) is kept, for example `zgalaxy_spe_z_rank0` for the redshift of the best (rank 0) galaxy solution.
+- Spectral lines have one set of columns for each line and grism (blue, red, or both combined), for 11 lines: H$\alpha$, Ly$\alpha$, [O II] 3727, H$\beta$, [O III] 5008, [N II] 6585, [S II] 6718, [S III] 9068, [S III] 9530, Pa$\gamma$, and Pa$\beta$, for example `lines_spe_line_flux_gf_rank0_halpha_rgs` for the best H$\alpha$ flux in the red grism. 
+  The atomic and molecular indices and the continuum features have one set of columns for the best solution per index or feature, for example `atomic_spe_at_idx_val_rank0_hbeta`.
+- The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum (`combspec_bgs_spectrum` and `combspec_rgs_spectrum`). Another column (`combspec_lrange`) gives the grisms the object has a spectrum for.
+- An object that is not in one of the individual catalogs has empty (null) values in that catalog's Merged Objects columns.
+- Where an individual catalog has rows for the same `object_id` that could not be combined into one row (Section 1.1), those rows are left out, and that catalog's `_join_failed` column is 1 (for example, `phz_join_failed` for `phz_photo_z_deep_survey`).
+  To get those rows, use the individual catalog (Section 4).
+
+We open it with LSDB (see Section 7 for more on LSDB), without loading any data yet, and look at its columns.
+
+```{code-cell} ipython3
+merged_collection_uri = "s3://nasa-irsa-euclid-dr1/contributed/dr1/hats/merged_objects/deep_survey"
+
+merged_deep = lsdb.open_catalog(merged_collection_uri)
+print(f"{len(merged_deep.all_columns):,} columns")
+```
+
+A few columns, such as `object_id`, `ra`, and `dec`, have no prefix.
+The spectrum columns start with `combspec_bgs_` for the blue grism and `combspec_rgs_` for the red grism, and `combspec_lrange` gives the grisms the object has a spectrum for (`BGS`, `RGS`, or `BGS,RGS`).
+We count the columns with each prefix in the table.
+
+```{code-cell} ipython3
+prefixes = ["mer_", "photometry_", "morph_", "cutouts_", "phz_", "phzclass_", "physparam_", "physparamnir_", "physparamqso_", "startemplate_", "zquality_", "zclass_", "zgalaxy_", "zstar_", "zqso_", "lines_", "modelgalaxy_", "modelstar_", "modelqso_", "atomic_", "molecular_", "continuum_", "combspec_"]
+{prefix: sum(name.startswith(prefix) for name in merged_deep.all_columns) for prefix in prefixes}
+```
+
+With the Merged Objects catalog, the photometric redshift, spectroscopic redshift, and spectra of the objects around NGC 6543 come from a single cone search, with no join (compare Section 7.1).
+Columns of an individual catalog are empty (null) for objects that are not in it; for example, only some objects have a spectroscopic redshift and spectra.
+
+```{code-cell} ipython3
+merged_deep = lsdb.open_catalog(
+    merged_collection_uri,
+    columns=["object_id", "ra", "dec", "mer_flux_vis_psf", "phz_phz_median", "zgalaxy_spe_z_rank0", "combspec_lrange"],
+)
+merged_cone = merged_deep.cone_search(ra=269.6394799, dec=66.6329765, radius_arcsec=120).compute()
+merged_cone
+```
+
+For a larger example, Section 7 of [Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra](2-euclid-dr1-hats-bulk-spectra.md) selects galaxies from this catalog by their redshift and H$\alpha$ line, gets their spectra, and stacks them.
+
+IRSA will add Merged Objects catalogs for the other DR1 surveys incrementally, as they become available.
+
+## 4. Individual Catalogs
 
 +++
 
-The HATS catalogs currently available are from the Deep Survey, Deep Mode, Deep Visits, Deep, Wide Survey, Wide Mode, and Wide tables, plus the 1D combined spectra.
-The original data products were produced by four Euclid processing functions: MER (multi-wavelength mosaics on common spatial and pixel scales), PHZ (photometric redshifts), SPE (spectroscopy), and SIR (NISP spectra).
-For details, see [Data Products](https://irsa.ipac.caltech.edu/euclid-archive-documentation/data-products/) in the Euclid Archive User Guide.
+IRSA also provides a HATS catalog for each individual Euclid DR1 catalog, plus the 1D combined spectra.
+We recommend using them only when a Merged Objects catalog does not cover what you need: for surveys that do not have a Merged Objects catalog yet, or for rows that were left out of a Merged Objects catalog (a `_join_failed` column of 1; see Section 3).
 
 The suffix in each catalog name is the suffix of the original Euclid table, and the suffixes differ between processing functions:
 
@@ -108,20 +177,21 @@ For what each survey and suffix means, see the [Euclid Archive User Guide](https
 The tables below list each catalog and its number of rows.
 "Not in DR1" means Euclid DR1 does not contain that table.
 
-### 3.1 SIR combined 1D spectra
+### 4.1 SIR combined 1D spectra
 Original schema: [SIR combined spectra data product](https://euclid.esac.esa.int/dr/dr1/dpdd/sirdpd/dpcards/sir_combinedspectra.html)
 
 | Table | Rows |
 |---|---|
-| `sir_combined_spectra` | 309,078,775 |
+| `sir_combined_spectra_v2` | 309,078,775 |
 
-`sir_combined_spectra` contains the combined 1D spectra, with one row per spectrum.
+`sir_combined_spectra_v2` contains the combined 1D spectra, with one row per spectrum.
 An object can have more than one spectrum, so it can appear in more than one row.
 For example, an object can have both a red grism spectrum and a blue grism spectrum, which are identified by the column `lrange` (values `RGS` and `BGS`).
 An object can also have more than one spectrum with the same `lrange`, so `object_id` and `lrange` together do not uniquely identify a row.
 The spectrum itself is stored in a single nested column, `spectrum`.
+To load and plot the spectra, see [Euclid DR1 HATS Catalogs: Bulk Access to 1D Spectra](2-euclid-dr1-hats-bulk-spectra.md).
 
-### 3.2 MER catalogs
+### 4.2 MER catalogs
 Original schemas: [MER final catalog data product](https://euclid.esac.esa.int/dr/dr1/dpdd/merdpd/dpcards/mer_finalcatalog.html)
 
 | Table | `_deep_survey` | `_deep_mode` | `_deep_visits` | `_wide_survey` | `_wide_mode` |
@@ -133,7 +203,7 @@ Original schemas: [MER final catalog data product](https://euclid.esac.esa.int/d
 
 For the photometry catalogs, the suffix goes before `_photometry` (for example, `mer_catalogue_deep_survey_photometry`).
 
-### 3.3 PHZ catalogs
+### 4.3 PHZ catalogs
 
 Original schemas: [PHZ output catalog data product](https://euclid.esac.esa.int/dr/dr1/dpdd/phzdpd/dpcards/phz_phzpfoutputcatalog.html) (`phz_photo_z`, `phz_galaxy_sed`, `phz_star_sed`) and [PHZ output for L3 data product](https://euclid.esac.esa.int/dr/dr1/dpdd/phzdpd/dpcards/phz_phzpfoutputforl3.html) (the other PHZ catalogs)
 
@@ -148,7 +218,7 @@ Original schemas: [PHZ output catalog data product](https://euclid.esac.esa.int/
 | `phz_galaxy_sed` | Not in DR1 | Not in DR1 | 246,045,322 | 846,826,349 |
 | `phz_star_sed` | Not in DR1 | Not in DR1 | 4,056,084 | 12,275,216 |
 
-### 3.4 SPE catalogs
+### 4.4 SPE catalogs
 
 Original schemas: [SPE output catalog data product](https://euclid.esac.esa.int/dr/dr1/dpdd/spedpd/dpcards/spe_spepfoutputcatalog.html)
 
@@ -172,7 +242,7 @@ For example, the galaxy redshift candidate tables contain several redshift estim
 
 +++
 
-### 3.5 Catalog paths
+### 4.5 Catalog paths
 
 Each catalog is stored in its own HATS collection.
 A collection contains the catalog itself, plus ancillary data that some libraries (such as LSDB) use to make queries faster: a margin cache and an index table on `object_id`.
@@ -196,7 +266,7 @@ schema_path = f"{dataset_path}/_common_metadata"
 s3 = pyarrow.fs.S3FileSystem(anonymous=True)
 ```
 
-## 4. Column Names and Added Columns
+## 5. Column Names and Added Columns
 
 +++
 
@@ -264,7 +334,7 @@ The HATS columns appear at the end:
 schema.names[-3:]
 ```
 
-### 4.1 Find columns of interest
+### 5.1 Find columns of interest
 
 ```{code-cell} ipython3
 # Access the data type using the `field` method.
@@ -278,11 +348,11 @@ schema.field("flux_y_2fwhm_aper").metadata
 ```
 
 Euclid DR1 offers many flux measurements, both from Euclid detections and from external ground-based surveys (Euclid Collaboration: Corcho-Caballero et al. 2026).
-Flux column names start with "flux_", and columns associated with external surveys include "ext" in the name.
+Flux columns have a UCD (Unified Content Descriptor, in the column metadata) whose first word is "phot.flux", and columns associated with external surveys include "ext" in the name.
 
 ```{code-cell} ipython3
-# Find all flux columns.
-flux_columns = [name for name in schema.names if name.startswith("flux_")]
+# Find all flux columns, using the UCD in the column metadata.
+flux_columns = [f.name for f in schema if f.metadata and f.metadata.get(b"ucd", b"").split(b";")[0] == b"phot.flux"]
 print(f"{len(flux_columns)} flux columns. First four are:")
 flux_columns[:4]
 ```
@@ -293,7 +363,7 @@ print(f"{len(external_flux_columns)} flux columns from external surveys. First f
 external_flux_columns[:4]
 ```
 
-## 5. Basic Query with PyArrow
+## 6. Basic Query with PyArrow
 
 To demonstrate a basic query, we'll search for bright, point-like objects detected in the VIS mosaic.
 The columns used in this query are described in more detail in [Euclid Q1 Merged Objects HATS Catalog: Magnitudes](4-euclid-q1-hats-magnitudes.md).
@@ -314,7 +384,7 @@ bright_objects = dataset.to_table(columns=columns, filter=bright_point_sources).
 bright_objects
 ```
 
-## 6. Cone Search with LSDB
+## 7. Cone Search with LSDB
 
 [LSDB](https://docs.lsdb.io/) is a Python library built for HATS catalogs.
 It is especially good for spatial searches and cross matches.
@@ -344,76 +414,37 @@ ngc6543_objects = ngc6543_cone.compute()
 ngc6543_objects
 ```
 
-## 7. Load and Plot a Spectrum
+### 7.1 Join Catalogs
 
-`sir_combined_spectra` contains the combined 1D NISP spectra (Section 3.1).
-Here we find the spectra of EX Dra, an eclipsing cataclysmic variable in the Euclid Deep Field North, with a cone search of 1 arcsecond around its position.
+The individual catalogs share the column `object_id`, so we can join them to combine their columns.
+Here we add the photometric redshifts of the objects in the cone, from `phz_photo_z_deep_survey`.
 
 ```{code-cell} ipython3
-spectra_collection_path = f"{s3_bucket}/contributed/dr1/hats/reformatted_catalogs/sir_combined_spectra"
-spectra_catalog = lsdb.open_catalog(
-    f"s3://{spectra_collection_path}",
-    columns=["object_id", "tileid", "lrange", "n_dith", "spectrum"],
+photoz_collection_path = f"{s3_bucket}/contributed/dr1/hats/reformatted_catalogs/phz_photo_z_deep_survey"
+photoz_deep = lsdb.open_catalog(
+    f"s3://{photoz_collection_path}",
+    columns=["object_id", "phz_median", "phz_classification"],
 )
-
-exdra = SkyCoord(ra=271.05936903 * u.deg, dec=67.90340938 * u.deg)
-exdra_spectra = spectra_catalog.cone_search(ra=exdra.ra.deg, dec=exdra.dec.deg, radius_arcsec=1).compute()
-exdra_spectra[["object_id", "tileid", "lrange", "n_dith"]]
 ```
 
-Each row is one spectrum, so the same `object_id` can appear more than once (see Section 1.1), for example once for the red grism (`RGS`) and once for the blue grism (`BGS`).
-The cone search also returns several `object_id`s within a fraction of an arcsecond of each other, from two Euclid tiles.
-The column `n_dith` is the number of exposures (dithers) combined into each spectrum, so we keep the spectra of the object observed with the most dithers, choosing the one nearest EX Dra's position if more than one has the same number.
+We apply the same cone search to the photo-z catalog, so that LSDB reads only its files near NGC 6543, and join the two catalogs on `object_id`.
+Both catalogs have the columns `object_id`, `ra_from_object_id`, and `dec_from_object_id`, so we add the suffix `_phz` to the photo-z catalog's copies.
+The join keeps only the objects that are in both catalogs.
 
 ```{code-cell} ipython3
-spectra_coords = SkyCoord(
-    ra=exdra_spectra["ra_from_object_id"].to_numpy() * u.deg, dec=exdra_spectra["dec_from_object_id"].to_numpy() * u.deg
+ngc6543_photoz = ngc6543_cone.join(
+    photoz_deep.cone_search(ra=ngc6543_ra, dec=ngc6543_dec, radius_arcsec=120),
+    left_on="object_id",
+    right_on="object_id",
+    suffixes=("", "_phz"),
+    suffix_method="overlapping_columns",
 )
-offset_arcsec = exdra.separation(spectra_coords).arcsec
-best = exdra_spectra.assign(offset_arcsec=offset_arcsec).sort_values(["n_dith", "offset_arcsec"], ascending=[False, True])
-exdra_object = exdra_spectra[exdra_spectra["object_id"] == best["object_id"].iloc[0]]
-exdra_object[["object_id", "tileid", "lrange", "n_dith"]]
+ngc6543_photoz.compute()
 ```
 
-LSDB returns query results as a [nested-pandas](https://nested-pandas.readthedocs.io/) NestedFrame, and `spectrum` is a nested column.
-Nested-pandas provides methods for querying and operating on nested columns without unpacking them; see its documentation for details.
-In each row, `spectrum` holds a small table with one row per wavelength bin and these columns:
-
-- `wavelength` : wavelength (Angstrom)
-- `signal` : flux, in units of $10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$ (see below)
-- `var` : variance of the flux, in units of $10^{-32}$ erg$^2$ s$^{-2}$ cm$^{-4}$ Å$^{-2}$
-- `mask` : pixel mask
-- `quality` : pixel quality flag
-- `ndith` : number of spectra used in the combination
-
-```{code-cell} ipython3
-# The spectrum in the first row, as a pandas DataFrame.
-exdra_object.iloc[0]["spectrum"]
-```
-
-Following the [Euclid Q1 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), we don't use wavelength bins with an odd `mask` value or a `mask` value of 64 or more.
-Those bins are left as gaps in the plot.
-
-The `signal` values are stored scaled, as in the original FITS files, where the scale factor is the `FSCALE` header keyword ($10^{-16}$ for every spectrum).
-The unit recorded in this catalog's metadata (`erg/s/cm2/Angstrom`) is missing that factor, so we multiply by it before plotting.
-
-```{code-cell} ipython3
-# signal is stored in units of 1e-16 erg/s/cm2/Angstrom (FITS keyword FSCALE). The catalog's unit metadata omits this factor.
-FSCALE = 1e-16
-
-fig, ax = plt.subplots(figsize=(10, 4))
-for _, row in exdra_object.iterrows():
-    spectrum = row["spectrum"]
-    bad = (spectrum["mask"] % 2 == 1) | (spectrum["mask"] >= 64)
-    flux = spectrum["signal"] * FSCALE
-    ax.plot(spectrum["wavelength"] / 1e4, flux.where(~bad), label=f"{row['lrange']} (n_dith {row['n_dith']})")
-
-ax.set_xlabel("Wavelength (micron)")
-ax.set_ylabel("Flux (erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
-ax.set_title("EX Dra")
-ax.legend()
-plt.show()
-```
+The MER and PHZ catalogs almost always have one row per `object_id`, so the join usually gives one row per object.
+Most SPE catalogs have several rows per object, for example one per redshift solution, or one per line in the line features catalog, so a join with them gives several rows per object.
+To keep fewer, filter the SPE catalog first, for example on `spe_rank == 0` for the best redshift solution (see Section 1.1).
 
 ## References
 
@@ -423,6 +454,6 @@ plt.show()
 
 ## About this notebook
 
-**Updated:** 2026-12-07
+**Updated:** 2026-12-22
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
