@@ -117,10 +117,10 @@ It contains the columns of these Deep Survey catalogs. In brackets is the prefix
 
 To keep one row per object, rows that are separate in the individual catalogs become separate columns:
 
-- From the SPE catalogs with several redshift solutions per object, only the best solution (`spe_rank` 0) is kept.
-- Spectral lines have one set of columns for each line and grism (blue, red, or both combined), for 11 lines: H$\alpha$, Ly$\alpha$, [O II] 3727, H$\beta$, [O III] 5008, [N II] 6585, [S II] 6718, [S III] 9068, [S III] 9530, Pa$\gamma$, and Pa$\beta$.
-  The atomic and molecular indices and the continuum features have one set of columns for each index or feature.
-- The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum, and another column gives the grisms the object has a spectrum for.
+- From the SPE catalogs with several redshift solutions per object, only the best solution (`spe_rank` 0) is kept, for example `zgalaxy_spe_z_rank0` for the redshift of the best (rank 0) galaxy solution.
+- Spectral lines have one set of columns for each line and grism (blue, red, or both combined), for 11 lines: H$\alpha$, Ly$\alpha$, [O II] 3727, H$\beta$, [O III] 5008, [N II] 6585, [S II] 6718, [S III] 9068, [S III] 9530, Pa$\gamma$, and Pa$\beta$, for example `lines_spe_line_flux_gf_rank0_halpha_rgs` for the best H$\alpha$ flux in the red grism. 
+  The atomic and molecular indices and the continuum features have one set of columns for the best solution per index or feature, for example `atomic_spe_at_idx_val_rank0_hbeta`.
+- The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum (`combspec_bgs_spectrum` and `combspec_rgs_spectrum`). Another column (`combspec_lrange`) gives the grisms the object has a spectrum for.
 - An object that is not in one of the individual catalogs has empty (null) values in that catalog's columns.
 - Where an individual catalog has rows for the same `object_id` that could not be combined into one row (Section 1.1), those rows are left out, and that catalog's `_join_failed` column is 1 (for example, `phz_join_failed` for `phz_photo_z_deep_survey`).
   To get those rows, use the individual catalog (Section 4).
