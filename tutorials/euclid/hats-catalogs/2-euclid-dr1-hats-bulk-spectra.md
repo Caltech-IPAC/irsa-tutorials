@@ -23,8 +23,12 @@ authors:
 In this tutorial, we will:
 
 - Learn how to find Euclid DR1 spectra in the HATS catalog.
-- Demonstrate how to load a large number of spectra efficiently, with examples for four cases: a sky region, a list of coordinates, a list of object IDs, and selection criteria.
-- Stack thousands of spectra to reveal faint emission lines and make a figure.
+- Demonstrate how to load a large number of spectra efficiently, with examples for four cases: 
+    - a sky region
+    - a list of coordinates
+    - a list of object IDs
+    - selection criteria
+- Plot spectra
 
 +++
 
@@ -35,12 +39,12 @@ Many science cases need the spectra of a large number of objects at once, for ex
 
 IRSA provides the Euclid DR1 combined 1D spectra as a HATS catalog, `sir_combined_spectra_v2`, with one spectrum per row.
 [HATS](https://hats.readthedocs.io/) (Hierarchical Adaptive Tiling Scheme) is a format that splits a catalog into Parquet files by position on the sky.
-The Euclid DR1 HATS catalogs are stored in the cloud, on Amazon Web Services (AWS) S3, and can be read in parallel with the Python library [LSDB](https://docs.lsdb.io/).
+The Euclid DR1 HATS catalogs are stored on the cloud, in the Amazon Web Services (AWS) S3 bucket [`nasa-irsa-euclid-dr1`](https://irsa.ipac.caltech.edu/cloud_access/#euclid), and can be read efficiently in parallel.
+They can be queried with standard Parquet libraries like Pandas and PyArrow, and HATS-aware libraries like [LSDB](https://docs.lsdb.io/) add functionality for common use cases like cross matching.
+Here, we demonstrate using LSDB.
 Getting many spectra is therefore a catalog query, and the spectra can be joined to the other DR1 catalogs on `object_id`.
 LSDB reads the files directly from AWS S3, so there is no limit on the number of spectra that a query can return; the limits are the time to read the files, and the memory for the result.
-For an introduction to the catalogs and the `spectrum` column, see the [Euclid DR1 HATS Catalogs introduction](1-euclid-dr1-hats-intro.md).
-To plot a single spectrum, see the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md).
-All the Euclid data in this notebook come from IRSA, the NASA archive for Euclid.
+For an introduction to the catalogs, see the [Euclid DR1 HATS Catalogs introduction](1-euclid-dr1-hats-intro.md).
 
 How we select the spectra depends on what we start from.
 This notebook covers four starting points:
@@ -76,11 +80,14 @@ Whichever case you start from, a query is faster if you open the catalog with on
 
 +++
 
-### 1.3 HATS Compared with spectrumDM
+### 1.3 Other Ways to Get Euclid Spectra
 
 The Euclid DR1 spectra are also available through IRSA's spectrumDM service, used in the [Euclid DR1 SIR 1D spectra tutorial](../3_Euclid_intro_1D_spectra.md), which returns one spectrum per request.
 If you want a small number of spectra, use whichever method you're comfortable with. 
 However, to get a large number of spectra, we strongly recommend using the HATS catalog.
+
+
+Euclid data, including spectra, are also available through [ESA's Euclid Data Space](https://euclid.dataspace.esa.int/).
 
 +++
 
@@ -492,7 +499,7 @@ print(f"{len(stack_spectra):,} spectra of {len(deep_spectra_df):,} galaxies")
 +++
 
 In Section 7.3, we loaded the spectra of similar galaxies, so we can stack them to make a figure.
-Averaging many spectra of similar galaxies (stacking) reduces the noise and reveals lines that are hard to see in a single spectrum.
+Averaging many spectra of similar galaxies (stacking) can reduce the noise and reveal lines that are hard to see in a single spectrum.
 Like Figure 4 of Le Brun et al. (2026), which stacks 4,000 galaxies, we stack the 3,787 spectra of the 1,893 galaxies.
 We follow their recipe, treating the red and blue grism spectra as separate spectra: we shift each spectrum to the rest frame by dividing its wavelengths by $1 + z$, divide it by its median flux so that bright galaxies do not dominate, resample it onto a common grid with 5 Å pixels, and take the median of all spectra at each wavelength.
 The unusable bins are set to NaN before resampling, so that gaps in a spectrum stay out of the stack instead of being filled in.
@@ -562,7 +569,5 @@ H$\alpha$+[N II] is the strongest line, as expected for a sample selected for it
 **Updated:** 2026-12-22
 
 **Contact:** [IRSA Helpdesk](https://irsa.ipac.caltech.edu/docs/help_desk.html)
-
-**Runtime:** As of the date above, this notebook takes about 7 minutes to run to completion on Fornax using Server Type: 'Large' (64 GB RAM, 16 CPUs) and the `irsa-tutorials` environment.
 
 **AI Acknowledgement:** This tutorial was developed with the assistance of AI tools.
