@@ -121,7 +121,7 @@ To keep one row per object, rows that are separate in the individual catalogs be
 - Spectral lines have one set of columns for each line and grism (blue, red, or both combined), for 11 lines: H$\alpha$, Ly$\alpha$, [O II] 3727, H$\beta$, [O III] 5008, [N II] 6585, [S II] 6718, [S III] 9068, [S III] 9530, Pa$\gamma$, and Pa$\beta$.
   The atomic and molecular indices and the continuum features have one set of columns for each index or feature.
 - The spectra are in two columns, one for the blue grism spectrum and one for the red grism spectrum, and another column gives the grisms the object has a spectrum for.
-- An object that is not in one of the individual catalogs has empty (null) values in that catalog's columns.
+- An object that is not in one of the individual catalogs has empty (null) values in that catalog's Merged Objects columns.
 - Where an individual catalog has rows for the same `object_id` that could not be combined into one row (Section 1.1), those rows are left out, and that catalog's `_join_failed` column is 1 (for example, `phz_join_failed` for `phz_photo_z_deep_survey`).
   To get those rows, use the individual catalog (Section 4).
 
