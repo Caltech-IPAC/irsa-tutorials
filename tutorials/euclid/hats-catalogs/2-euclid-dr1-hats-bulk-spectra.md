@@ -107,6 +107,7 @@ Elsewhere, you can install them with the commented line below.
 import os  # Number of CPUs for the Dask workers
 import zipfile  # Read the lens catalog from Zenodo
 
+import astropy.units as u  # Units of the spectra, from the catalog's column metadata
 import lsdb  # Query HATS catalogs
 import matplotlib.pyplot as plt  # Plot the spectra
 import numpy as np  # Stack spectra
@@ -202,18 +203,22 @@ For a result too large for memory, LSDB's `write_catalog` can instead write it t
 ### 4.1 Plot a Spectrum
 
 To plot one of the spectra, we take the `spectrum` of one row: a pandas DataFrame with one row per wavelength bin.
-The `signal` values are in units of $10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$, and the unusable bins are left as gaps.
+The units of `wavelength` and `signal` are in the catalog's column metadata, and the unusable bins are left as gaps.
 
 ```{code-cell} ipython3
 row = region_spectra_df.iloc[0]
 spectrum_df = row["spectrum"]
 # As in the Euclid DR1 SIR 1D spectra tutorial, a bin is unusable if its mask value is odd (invalid flux) or 64 or more (suspicious flux calibration).
 good = ((spectrum_df["mask"] % 2 == 0) & (spectrum_df["mask"] < 64)).to_numpy()
+# The units of wavelength and signal are in the catalog's column metadata.
+spectrum_fields = spectra_catalog.original_schema.field("spectrum").type
+wavelength_unit = u.Unit(spectrum_fields.field("wavelength").metadata[b"unit"].decode(), format="fits")
+signal_unit = u.Unit(spectrum_fields.field("signal").metadata[b"unit"].decode(), format="fits")
 
 fig, ax = plt.subplots(figsize=(10, 4))
 ax.plot(spectrum_df["wavelength"], spectrum_df["signal"].where(good), lw=0.8)
-ax.set_xlabel("Wavelength (Angstrom)")
-ax.set_ylabel(r"Flux ($10^{-16}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
+ax.set_xlabel(f"Wavelength ({wavelength_unit.to_string('latex_inline')})")
+ax.set_ylabel(f"Flux ({signal_unit.to_string('latex_inline')})")
 ax.set_title(f"object_id {row['object_id']} ({row['lrange']})")
 plt.show()
 ```
